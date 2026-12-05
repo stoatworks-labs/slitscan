@@ -7,10 +7,12 @@
 > holding the frame the slit crossed it in, for all six scan shapes, with none wrong out
 > of 921 600. A still picture comes through a whole pass bit for bit. Every corridor,
 > tunnel and stretch pixel shows the artwork from the moment the dolly's own law says,
-> within its derived bound (worst 0.77 of it). 14 negative controls and 27 one-character
-> mutants prove the checks can fail. On Windows it loads and renders in **Resolume Arena** on
-> software rendering, with every control as declared; it has **never been loaded into Resolume
-> on macOS**. The full rundown is under [Status](#status).
+> within its derived bound (worst 0.77 of it). 14 negative controls and 29 one-character
+> mutants prove the checks can fail. In Resolume on macOS it's only been driven through Arena's
+> REST API: v0.1.1 loads in Arena 7.29, and its seven presets are listed, recalled exactly and
+> drawn there as stills on a test picture, never watched moving. On Windows v0.1.0 loads and
+> renders in **Resolume Arena** on software rendering, with every control as declared; v0.1.1
+> on Windows: WINDOWS_PENDING. The full rundown is under [Status](#status).
 
 Slit-scan and strip photography, as an FFGL effect for [Resolume](https://resolume.com)
 Arena and Avenue: the phone filter that stretches your face, Trumbull's Stargate corridor
@@ -167,10 +169,75 @@ further away than it ends, at constant speed, a slit a fiftieth as wide as it is
 the axis, and the clip sliding one width per exposure and flowing a quarter of a width a
 second.
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu (the dropdown at the top of the effect's panel)
+has seven presets for SW Slitscan. Slitscan has no Preset control, so all seven are
+Arena-only:
+
+- **Stargate**: the defaults. Corridor, two walls, Constant Speed from 60 times the
+  closest distance, the clip flowing a quarter of a width a second. Pick it to get back
+  to the out-of-the-box look.
+- **Four-Wall Rush**: Corridor with walls, floor and ceiling meeting edge to edge (Slit
+  Height 1), a smaller hole (Gap 0.02), Depth 120 on Even Exposure, +0.6 stops, two clip
+  widths of Travel and Flow at half a width a second: a brighter, faster corridor all round.
+- **Time Tunnel**: Tunnel with a Circle outline, Gap 0.02, Even Exposure, +1 stop, a wider
+  slit (0.05), half a width of Travel with Art Angle at 90°, and Flow at half a width a
+  second.
+- **Hex Tunnel Slow**: Tunnel with a Hexagon outline, Depth 20 on Constant Speed, 0.3
+  widths of Travel, Flow at a tenth of a width a second and Wrap on Repeat: a slow
+  hexagonal tunnel.
+- **Warp Stretch**: Stretch on Even Exposure with a strip of light 0.1 wide, at Depth 60
+  and 0 stops; Flow stands still. It leaves Centre X where you have it. For the warp under
+  [Stretch](#stretch-knoll), set Centre X to 0.2, Depth to about 6 and Exposure to about
+  +1.6 stops after recalling it.
+- **Phone Time-Warp**: Scan coming Down in four seconds, a nearly knife-thin slit (0.005),
+  Live ahead of it and Repeat on Once: one take of the phone filter, then it holds.
+- **Clock-Hand Scan**: Scan sweeping Clockwise every two seconds with the last pass ahead
+  of the hand, looping, Slit Line 0.4.
+
+The two Scan presets only show anything on a clip that moves: on a still picture Scan hands
+the picture back unchanged. `presets/arena.json` has the exact names and values; the
+[user guide](docs/USER-GUIDE.md) says what each control does.
+
+There's nothing to install: the first time Arena or Avenue loads Slitscan, it writes them
+into `Documents/Resolume Arena/Presets/Video Effects/SW Slitscan/` (Avenue's own folders in
+Avenue) before Resolume reads that folder. Loaded anywhere but Resolume, it writes nothing.
+No preset touches Centre X or Centre Y (that's your framing), Mix, Scan Sync, Flow Sync or
+Arena's Opacity. Slitscan only replaces a preset it wrote and you haven't changed: edit one
+and yours stays, delete one and it stays gone. Delete the `SW Slitscan` folder to get them
+all back, or set `STOATWORKS_ARENA_PRESETS=off` to stop it writing anything.
+
 ## Status
 
-**v0.1.0**, the first release. Measured offline on one Mac, and run in Resolume Arena on
-Windows. There's a [user guide](https://stoatworks-labs.com/software/slitscan/guide/).
+**v0.1.1.** v0.1.0 was the first release. v0.1.1 adds the presets above, and:
+
+- Keyed clips with soft edges no longer go dark at the edges in Corridor, Tunnel and
+  Stretch: a half-transparent edge now gives half the light of its colour (it gave about a
+  ninth).
+- In Scan, a keyed clip no longer glows where the slit has partly exposed it, or under the
+  slit's line.
+- It leaves Resolume's drawing state as it found it after it loads, after every frame and
+  when it is removed. Before, it could leave the host's own program, textures, read
+  framebuffer and vertex array changed.
+- Changing Wrap no longer reallocates the artwork buffer, which was a hitch at 4K (about
+  88 MB, allocated and cleared mid-show).
+- It picks up Resolume's clock reliably even when Resolume draws the same frame several
+  times (for its preview, its output and its thumbnails). Before, if those repeat draws came
+  late in the frame, it never worked out whether Resolume counts in seconds or milliseconds
+  and stayed on its own clock for good.
+- The log folder is made without a shell, and works when the path has a quote in it (an
+  apostrophe in your home folder's name used to mean no log).
+
+Measured offline on one Mac, run in Resolume Arena on Windows (v0.1.0), and driven through
+Arena's REST API on a Mac (v0.1.1). There's a
+[user guide](https://stoatworks-labs.com/software/slitscan/guide/).
+
+**macOS, v0.1.1 in Resolume Arena 7.29**: Resolume has only driven it through its REST API.
+It loads, and every one of the seven presets is listed under SW Slitscan and recalls exactly
+the values `presets/arena.json` asks for, read back through the API. Each was drawn there as a
+still on a test picture; none was watched moving, so the fixes above are proven by the
+harness, not in Resolume.
 
 ### Measured offline, on macOS
 
@@ -192,9 +259,15 @@ universal Release build. It runs every picture check at **two rasters**, 1280×7
 | `--flow` | Flow per second, beat and bar, and across ten frames of Scan in the middle: the artwork has moved what the clock says, worst 0.57 of its bound |
 | `--clock` | a host clock 499 217 238 ms into its session renders the same take as one starting at 0: Scan to the bit, Corridor within 1e-5 (the artwork's start reaches the GPU as a float) |
 | `--resize` | the raster drops from 960×540 to 320×180 half way through a pass: **0** pixels hold the wrong frame afterwards |
-| `--state` | the host's GL state comes back, in all four modes, across a resize |
+| `--state` | the host's GL state comes back, in all four modes, across a resize; from v0.1.1 also a host with its own bindings (textures on units 0 to 3, a program, a vertex array, an array buffer, separate draw and read framebuffers, pixel alignment and a blend equation) gets all of them back from InitGL, six draws with a resize, and DeInitGL: 16 checks. v0.1.0 left the program, two texture units, the read framebuffer and, from InitGL, the vertex array and array buffer changed |
+| `--alpha` | from v0.1.1: a clip of white at alpha 0.5 lights Corridor's and Tunnel's walls with half the light of opaque white, worst **0.0000** off (v0.1.0: 0.39 off, about a ninth of the light); in Scan, with a wide slit over a clip flashing between transparent and opaque, and under Slit Line over white at alpha 0.5, no pixel has more colour than alpha (v0.1.0: up to 0.24 over) |
+| `--hostclock` | from v0.1.1: no clock unit declared, each instant drawn three times with the repeats up to 0.6 ms and up to 15.5 ms into the frame, from Resolume's milliseconds 499 217 238 in and from seconds at 0: the unit is voted by frame 4, no frame moves the slit more than one frame's travel, and no repeat moves it at all. v0.1.0 never voted with late repeats |
+| `--realloc` | from v0.1.1: 12 frames each changing Wrap, Mode, Slit Width and Direction allocate **0** buffers (v0.1.0: 7); Corridor turned from Mirror to Repeat mid-take draws what Repeat from the start draws |
+| `--diag` | from v0.1.1: the first constructor takes 37 µs and makes no folder; InitGL makes the log folder through a path with a quote and a space in it (v0.1.0 made none) |
+| Repeated draws | from v0.1.1: 90 frames drawn three times each at one host time are byte for byte the take drawn once, in Scan (free, and synced to the bar), Corridor (free, and Flow Sync on Beat), Tunnel and Stretch |
 | `--negative` | **14** deliberately wrong models, **14** caught |
-| mutation | **27** one-character mutants of the shipped GLSL and C++, **27** caught |
+| mutation | **29** one-character mutants of the shipped GLSL and C++, **29** caught |
+| Arena presets | from v0.1.1: the preset XML compiled in is what `presets/arena.json` says (the preset kit's `build . --check`) |
 | `tools/sweep.py` | all **25** controls measurably change the picture |
 | shaders | all 6 compile through `glslc`, not only through Apple's driver |
 | the bundle | universal (`x86_64 arm64`), exports `plugMain`, ad-hoc signs; `oxbow` reports `SW Slitscan` / `SX01` / `effect` and renders 120 frames through `plugMain` |
@@ -210,9 +283,11 @@ gap between any two frames.
 
 ### In Resolume Arena, on Windows
 
-The fleet's Arena gate (`arena/` in plugin-bench) ran the release workflow's own Windows build
-in **Resolume Arena 7.27.1** on win-lab, a Windows VM with no GPU (Mesa's llvmpipe), twice. Both
-times the DLL loads and registers as `SW Slitscan`, `SX01`, an effect; all 31 controls (Arena's
+v0.1.1 on Windows: WINDOWS_PENDING.
+
+For v0.1.0, the fleet's Arena gate (`arena/` in plugin-bench) ran the release workflow's own
+Windows build in **Resolume Arena 7.27.1** on win-lab, a Windows VM with no GPU (Mesa's
+llvmpipe), twice. Both times the DLL loads and registers as `SW Slitscan`, `SX01`, an effect; all 31 controls (Arena's
 Opacity and the plugin's 30) arrive with the names, order, types, ranges and defaults declared;
 it renders; and Arena's log stays clean: **9 passed, 0 failed, 1 skipped**.
 
@@ -231,18 +306,25 @@ nothing about a GPU, or about speed.
 
 Render cost, GPU time by `GL_TIME_ELAPSED`, median of 120 frames after a warm-up, on a
 GPU shared with other work, so the small numbers wobble from run to run: at the defaults,
-**0.06 ms** at 720p, **0.28 ms** at 1080p and **1.19 ms** at 4K. The heaviest case
-tried, Corridor with four walls and a slit 0.3 wide, is **0.27**, **0.76** and
-**3.53 ms**. Tunnel and Stretch with a wide slit come between (up to 2.1 ms at 4K), and
-Scan is the cheapest (0.91 ms at 4K). macOS figures only.
+**0.06 ms** at 720p, **0.28 ms** at 1080p and, measured again for v0.1.1, **1.3 ms** at 4K.
+The heaviest case tried, Corridor with four walls and a slit 0.3 wide, is **0.27** and
+**0.76 ms**, and **3.9 ms** at 4K for v0.1.1. Tunnel and Stretch with a wide slit come
+between (up to 2.1 ms at 4K), and Scan is the cheapest (1.0 ms at 4K for v0.1.1). The 720p
+and 1080p figures are v0.1.0's. macOS figures only.
+
+GPU memory at 4K: Scan's film is **133 MB**, allocated the first time Scan is used, and the
+artwork the other three modes draw from is **88 MB**, allocated the first time one of them is
+used. Both are kept when you switch modes, so switching back costs nothing.
 
 ### Not established
 
-It's **never been loaded into Resolume on macOS**: on a Mac it has only been measured
-offline against the plugin's own class in a headless CGL context, plus an `oxbow` load. On
-Windows, Arena has only run it on software rendering, on a still picture. Nobody has seen how
+**In Resolume on macOS it's only been driven through Arena's REST API** (above): it loads,
+and its presets list, recall and draw as stills. Everything in the table was measured offline
+against the plugin's own class in a headless CGL context, plus an `oxbow` load. On Windows,
+Arena has only run v0.1.0, on software rendering, on a still picture. Nobody has seen how
 Scan Sync and Flow Sync follow Arena's transport, what a GPU other than this Mac's makes of
-it, or what Resolume's own clips do to the frame rate at 4K. There are no presets.
+it, a keyed clip through it in Resolume, or what Resolume's own clips do to the frame rate at
+4K.
 
 Corridor and Tunnel treat the artwork as a flat backlit card and the slit as perfectly
 sharp, as the real rigs did near enough. Stretch's card fills the frame at the camera's
@@ -289,9 +371,16 @@ tools/verify.sh
 ```
 
 That's everything: a fresh universal build, every check at two rasters and on the
-software renderer, the negative controls, the mutants, the sweep for dead controls, the
-bundle's architecture and plist, an ad-hoc signature, a host's view of it through
-`oxbow`, and the render cost. `CLAUDE.md` lists the checks one by one.
+software renderer, every frame drawn three times against drawn once, the negative
+controls, the mutants, the sweep for dead controls, the bundle's architecture and plist,
+an ad-hoc signature, a host's view of it through `oxbow`, the Arena presets, and the
+render cost. `CLAUDE.md` lists the checks one by one.
+
+The presets in Resolume's menu are written by hand in `presets/arena.json`.
+`arena_presets.py build .`, from the fleet's preset kit
+(stoatworks-backend/resolume-presets), turns that into the XML under `presets/arena/`,
+which is committed and compiled into the plugin, and `tools/verify.sh` checks it is
+current.
 
 Render a frame of your own:
 

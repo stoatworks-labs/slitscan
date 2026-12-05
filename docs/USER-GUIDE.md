@@ -27,7 +27,7 @@ clip at a different moment. Top right, Corridor at its defaults, 1.65 s in. Bott
 with Outline Hexagon, 1.65 s in. Bottom right, Stretch with the settings under [Recipes](#recipes),
 1.65 s in.*
 
-> **Before you rely on this:** it's at **v0.1.0**, the first release, and very early days. Its
+> **Before you rely on this:** this is **v0.1.1**, and it's very early days. Its
 > behaviour is measured rather than asserted, by a harness (`sxtest`) that drives the plugin's own
 > class in a headless GL context on one Apple Silicon Mac (macOS 26), at 1280×720 and 320×180 and
 > again on Apple's software renderer. A still picture comes through a whole pass of Scan bit for
@@ -36,19 +36,21 @@ with Outline Hexagon, 1.65 s in. Bottom right, Stretch with the settings under [
 > boundary to call). A bar crossing under the slit leans 0.49 px a row where v/s says 0.5, and one
 > moving with the slit at half its speed comes out the 160 rows that h·s/(s − v) says. Every
 > Corridor, Tunnel and Stretch pixel shows the artwork from the moment the dolly's own law says,
-> within its derived bound (worst 0.77 of it). Fourteen models that are wrong on purpose and 27
+> within its derived bound (worst 0.77 of it). Fourteen models that are wrong on purpose and 29
 > one-character changes to the shipped code are all caught, and all 25 controls measurably change
 > the picture.
-> It's **never been loaded into Resolume on macOS**. The one host it has run in on a Mac is the
-> fleet's own test host, `oxbow`, for 120 frames, so on a Mac nobody has seen its controls in
-> Arena's inspector, watched Scan Sync and Flow Sync follow Arena's transport, or seen what
-> Resolume's own clips do to the frame rate at 4K.
-> On **Windows** it has been in Resolume. The release build loads, registers as `SW Slitscan`
+> On macOS, Resolume has only driven v0.1.1 through Arena's REST API: it loads in Arena 7.29, and
+> its seven presets are listed, each recalls exactly, and each was drawn there as a still on a
+> test picture, never watched moving. The fleet's own test host, `oxbow`, has run it for 120
+> frames. So on a Mac nobody has watched it move in Arena, seen Scan Sync and Flow Sync follow
+> Arena's transport, or seen what Resolume's own clips do to the frame rate at 4K.
+> On **Windows**, v0.1.0 has been in Resolume. The release build loads, registers as `SW Slitscan`
 > (`SX01`, an effect) and renders in Resolume Arena 7.27.1 on software rendering (no GPU), with
 > all its controls as declared and Arena's log clean, and 17 of them measurably changed Arena's
 > picture of a still. Scan's own controls, read straight off Arena, did what this guide says,
 > and a still came through Scan to the pixel bar the slit's line. Nobody has watched it follow
 > Arena's transport, and software rendering says nothing about speed.
+> v0.1.1 on Windows: WINDOWS_PENDING.
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.
@@ -364,6 +366,14 @@ Corridor, Tunnel and Stretch make the layer opaque as Mix goes up: anything the 
 is black, not see-through. Scan keeps the clip's own transparency, and Ahead's *Black* is opaque
 black.
 
+**Keyed clips.** A clip with soft, half-transparent edges gives the light its colour has, scaled
+by how transparent it is: an edge at half transparency lights the corridor, tunnel or stretch with
+half the light of its colour. In Scan, a pixel the slit has only partly exposed, or the slit's own
+line, never comes out brighter than its transparency allows, so nothing glows when Resolume puts
+the layer over the one below. Before v0.1.1 a soft edge went dark in Corridor, Tunnel and Stretch
+(about a ninth of the light at half transparency), and in Scan a keyed clip glowed in the slit's
+partly exposed band and under its line. Opaque clips draw exactly as they did.
+
 ---
 
 ## Recipes
@@ -402,6 +412,51 @@ edge to edge along the diagonals instead of overlapping.
 
 ---
 
+## Presets in Resolume's preset menu
+
+From v0.1.1, Resolume's own preset menu, the dropdown at the top of the effect's panel, has seven
+presets for SW Slitscan. Slitscan has no Preset control of its own, so all seven are Arena-only.
+Values in brackets are slider positions, as in the rest of this guide.
+
+- **Stargate**: the defaults. Corridor, two walls, Constant Speed from sixty times the closest
+  distance, a slit a fiftieth as wide as it is far off, the clip sliding one width an exposure and
+  flowing a quarter of a width a second. Pick it to get back to the out-of-the-box look.
+- **Four-Wall Rush**: Corridor with **Walls** on *Four* and **Slit Height** 1 (0.4), so walls,
+  floor and ceiling meet edge to edge; **Gap** 0.02 (0.30), a smaller hole; **Slit Width** 0.01;
+  **Depth** 120 (0.90) on *Even Exposure*; **Exposure** +0.6 stops; **Travel** two widths (0.73);
+  **Flow** half a width a second (0.75). A brighter corridor all round, streaming faster.
+- **Time Tunnel**: Tunnel with a *Circle* outline, **Gap** 0.02 (0.30), **Slit Width** 0.05,
+  *Even Exposure* at Depth 60, **Exposure** +1 stop, **Travel** half a width (0.45) with
+  **Art Angle** 90° (0.25), so the clip slides along its height rather than across, and **Flow**
+  half a width a second.
+- **Hex Tunnel Slow**: Tunnel with a *Hexagon* outline, **Depth** 20 (0.53) on *Constant Speed*,
+  **Travel** 0.3 widths (0.35), **Flow** a tenth of a width a second (0.61) and **Wrap** on
+  *Repeat*. A slow hexagonal tunnel.
+- **Warp Stretch**: Stretch on *Even Exposure* with a strip of light 0.1 wide, at Depth 60 and 0
+  stops, and Flow stood still. It leaves Centre X where you have it. For Knoll's warp in
+  *Recipes*, set **Centre X** to 0.2, **Depth** to 0.28 and **Exposure** to 0.7 after recalling it.
+- **Phone Time-Warp**: Scan, *Down*, a pass in four seconds, a nearly knife-thin slit (0.005),
+  *Live* ahead and Repeat on *Once*: one take of the phone filter, then it holds. Press
+  **Restart** for another.
+- **Clock-Hand Scan**: Scan sweeping *Clockwise* every two seconds, *Last Pass* ahead of the hand,
+  *Loop*, Slit Line 0.4: the hand keeps rewriting the last take.
+
+The two Scan presets only show anything on a clip that moves; on a still picture Scan hands the
+picture back unchanged, bar the slit's line.
+
+There's nothing to install. The first time Arena or Avenue loads Slitscan, it writes them into
+`Documents/Resolume Arena/Presets/Video Effects/SW Slitscan/` (Avenue's own folders in Avenue)
+before Resolume reads that folder. Slitscan only replaces a preset it wrote and you haven't
+changed: edit one and yours stays, delete one and it stays gone. Delete the `SW Slitscan` folder
+to get them all back, or set the environment variable `STOATWORKS_ARENA_PRESETS=off` to stop it
+writing anything.
+
+No preset touches **Centre X** or **Centre Y** (that's your framing), **Mix**, **Scan Sync**,
+**Flow Sync** or Arena's own **Opacity**, so recalling one keeps where you've put the vanishing
+point, how much of the effect you're showing and how it follows the tempo.
+
+---
+
 ## Time and tempo
 
 This is what the code does and what the harness checks; Arena has only been seen running it as far
@@ -415,6 +470,13 @@ Resolume's clock has also been seen half a billion milliseconds into a session, 
 single-precision float can't tell one frame from the next, so the plugin keeps its time in double
 precision. A take rendered with the host's clock 499 217 238 ms in matches one from 0: bit for bit
 in Scan, and within a hundred-thousandth in Corridor.
+
+Resolume draws each frame more than once, for its preview, its output and its thumbnails, at the
+same time. Everything here moves by the time since the last frame, so the extra draws show the same
+picture: a take drawn three times a frame is byte for byte the take drawn once, in every mode. From
+v0.1.1 the plugin also works out the host's unit reliably however late in the frame those extra
+draws come. Before, late repeats could stop it ever deciding, and it stayed on its own clock for
+good.
 
 **The scan only runs while Mode is on Scan.** Switch to another mode and back, and it carries on
 from where it was. The film waits too.
@@ -444,14 +506,20 @@ to run.
 
 | | 720p | 1080p | 4K |
 | --- | --- | --- | --- |
-| the defaults (Corridor, two walls, Slit Width 0.02) | 0.06 ms | 0.28 ms | 1.19 ms |
-| the heaviest case tried: Corridor, four walls, Slit Width 0.3 | 0.27 ms | 0.76 ms | 3.53 ms |
+| the defaults (Corridor, two walls, Slit Width 0.02) | 0.06 ms | 0.28 ms | 1.3 ms |
+| the heaviest case tried: Corridor, four walls, Slit Width 0.3 | 0.27 ms | 0.76 ms | 3.9 ms |
 
-Tunnel and Stretch with a wide slit come between, up to 2.1 ms at 4K, and Scan is the cheapest,
-0.91 ms at 4K. The heaviest case at 4K is about a fifth of a 60 fps frame. What costs is a wide
+The 4K column was measured again for v0.1.1; 720p and 1080p are v0.1.0's figures. Tunnel and
+Stretch with a wide slit come between, up to 2.1 ms at 4K, and Scan is the cheapest, 1.0 ms at 4K.
+The heaviest case at 4K is about a quarter of a 60 fps frame. What costs is a wide
 slit, since each pixel then takes up to 24 looks at the clip along its exposure, and Four walls,
 which does the work twice over for every pixel. These are macOS figures from the harness; nothing
 was timed inside Resolume.
+
+GPU memory at 4K: Scan's film takes 133 MB, from the first time you use Scan, and the artwork that
+Corridor, Tunnel and Stretch draw from takes 88 MB, from the first time you use one of them. Both
+are kept when you switch modes, so switching back doesn't allocate anything. From v0.1.1,
+changing Wrap doesn't either; before, it reallocated the artwork, a hitch at 4K.
 
 ---
 
@@ -466,7 +534,9 @@ Windows  %LOCALAPPDATA%\slitscan\logs\slitscan.YYYY-MM-DD.log
 ```
 
 It records the build, the GL vendor, renderer and version at load, which shader failed if one did,
-and what unit the host's clock arrives in.
+and what unit the host's clock arrives in. Inside Resolume, the first time it loads it also notes
+the presets it wrote. Before v0.1.1 an apostrophe in the folder's path (in your home folder's
+name, say) meant no log at all; it works now.
 
 **It isn't in the effects browser.** Check that `Slitscan.dll` is in the folder under *Installing*
 (the 0.1.0 Windows installer offered Program Files, which Resolume never reads), and that Resolume
@@ -516,8 +586,9 @@ Output group*). Use a blend mode that ignores black.
 
 ## Known limits
 
-- **Never loaded into Resolume on macOS.** How the 25 controls in five groups read in Arena's
-  inspector on a Mac is untested, and so is how Scan Sync and Flow Sync follow Arena's transport.
+- **In Resolume on a Mac, only driven through Arena's REST API.** v0.1.1 loads in Arena 7.29 and
+  its presets list, recall and draw as stills; nobody has watched it move there, and how Scan Sync
+  and Flow Sync follow Arena's transport is untested.
 - **The inspector shows slider positions**, not seconds, stops or clip widths. This guide gives the
   ranges, and where the middle of each slider is.
 - **A perfectly sharp slit on a flat, backlit card.** No lens blur, no depth of field, no light
@@ -536,7 +607,8 @@ Output group*). Use a blend mode that ignores black.
   beats, whatever the music is doing.
 - **Not built:** Dykstra's pinholes and the rainbow warp stars (Slipstream does those), a twisting
   outline, and a slit whose shape comes from the clip.
-- **No presets** (Resolume saves parameter presets itself) and no OpenFX version. There is a
+- **No Preset control.** The seven presets live in Resolume's own menu (see *Presets in Resolume's
+  preset menu*), and Resolume saves your own there too. No OpenFX version. There is a
   [browser demo](https://slitscan-demo.stoatworks-labs.com/) to try it before installing: the
   plugin's own shaders with every control, but a browser, not Resolume, and it says what it
   leaves out.

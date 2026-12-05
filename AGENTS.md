@@ -2,6 +2,11 @@
 
 The why. `CLAUDE.md` has the commands; `README.md` the claims and the numbers.
 
+Public at github.com/stoatworks-labs/slitscan, released at **v0.1.0** on 2026-11-02.
+**v0.1.1** adds Arena-native presets (seven, below) and the fixes under "Resolume's habits,
+found for v0.1.1" in the traps. On macOS Resolume has only driven it through its REST API (the
+presets); v0.1.1 on Windows: WINDOWS_PENDING.
+
 ## The idea
 
 Allan asked (2026-11-02) for "a new slitscan and strip photography plugin for resolume,
@@ -105,7 +110,8 @@ Ordered by how much they would have cost.
   as well, and the negative now fails it.
 - **ffglex's Scoped* bindings clear to 0 on exit** rather than restoring, and
   `FFGLFBO::Initialise` binds under one. So the film is allocated (and a resize copied)
-  before anything is bound for the frame.
+  before anything is bound for the frame. And everything they reset is the host's: keep
+  `GLState.h` capturing all of it (below).
 - **Resolume's clock** has been seen 499 million ms into a session, where a float can't
   tell one frame from the next. The scan's phase and the artwork's start are reduced in
   double on the CPU before anything goes to the GPU as a float; `--clock` renders a take
@@ -114,6 +120,54 @@ Ordered by how much they would have cost.
   it; the option is now `--frozen`.
 - **The copy shader needs MaxUV** when it reads the host's texture (priming the film);
   between the plugin's own buffers it is 1.
+
+### Resolume's habits, found for v0.1.1
+
+Each was a real defect, and each has a check that fails on v0.1.0's code.
+
+- **An effect's input and output are premultiplied.** The art pass linearised the code and
+  multiplied by alpha again, so a white edge at alpha 0.5 lit the walls with 0.107 of opaque
+  white's light, not 0.5; the film pass mixed the codes' light as if opaque, and the slit line
+  put white over a keyed clip without its alpha, so Scan wrote more colour than alpha (up to
+  0.24 over), which glows when Resolume composites it. `premultipliedToLinear` and
+  `linearToPremultiplied` (`kCommon`) divide by alpha before sRGB and multiply after; both are
+  exactly `toLinear`/`toCode` at alpha 1, so opaque clips draw bit for bit as before. Stretch
+  reads the same art pass, though `--alpha` measures only Corridor, Tunnel and Scan.
+- **The host's GL state.** `ScopedGLState` restored the viewport, blend, clear colour,
+  depth/cull/scissor, vertex array, array buffer, active unit and colour mask, but every
+  `ffglex::Scoped*` the passes use resets to 0 on exit: v0.1.0 left the host's program,
+  textures on units 0 and 1 and read framebuffer changed after a draw, and the vertex array and
+  array buffer after InitGL (shader compiles and the quad). **`GLState.h` now also captures the
+  program, the textures on units 0 and 1 (the only units the passes bind), draw and read
+  framebuffers, pack/unpack alignment and the blend equation, and InitGL and DeInitGL run under
+  it too.** Keep it capturing everything the Scoped* helpers reset to 0. `--state`'s second half
+  (a host with its own bindings on units 0 to 3, unit 2 active) checks it: 4 checks became 16.
+- **Wrap reallocated the artwork.** `PassBuffer::Ensure` compared the wrap with the size and
+  format, so changing Wrap destroyed and reallocated the artwork (about 88 MB at 4K, mip chain
+  and all). It is a sampler setting: only the wrap changing now sets it (`applyWrap`).
+  `--realloc` counts allocations through `PassBuffer::AllocationsForTest()` (7 on the old code
+  over 12 frames changing Wrap, Mode, Slit Width and Direction; 0 now).
+- **The harness always declared its clock unit, so the vote Resolume relies on was untested.**
+  `sxtest` called `SetClockScaleForTest`, so no rendered check ever ran the unit vote. Run it,
+  and it broke: the vote compared host steps with wall steps, and the wall time was taken at
+  every call, so a repeat draw late in the frame (Resolume draws each instant two or more times)
+  left the next frame's wall step a sliver of the host's, a ratio outside both windows, no vote,
+  and the plugin on the wall clock for good. **The wall time is now taken only when the host's
+  time moves.** `--hostclock` declares nothing and paces the vote's wall clock itself
+  (`SetWallClockForTest`), with repeats up to 0.6 ms and up to 15.5 ms into the frame, on
+  Resolume's milliseconds 499,217,238 in and on seconds from 0. Anything about the vote needs
+  `--hostclock`.
+- **Repeat draws were already harmless.** Everything steps by elapsed time, so on the old code
+  too a take drawn three times a frame was byte for byte the take drawn once. verify.sh's
+  "Repeated draws" step is a guard, not a fix.
+- **The log folder came from `std::system( "mkdir -p '…'" )`**: a shell inside the host's
+  process, and a quote in the path (in `$HOME` or `SLITSCAN_LOG_DIR`) ended the quoting, so no
+  folder and no log. `Diag.cpp` makes it with mkdir(2), one component at a time. The
+  constructor still never calls `diag::init` (it was already 40 µs on v0.1.0; InitGL opens the
+  log), but **don't write that the constructor touches no disk**: inside Resolume the first
+  instance runs `installBundled`, and its logger (`presetLog`) calls `diag::init` itself so the
+  line isn't lost. `--diag` must be the first log line of its process, so verify.sh runs it
+  once, outside the software-renderer loop.
 
 ## Verified, and assumed
 
@@ -125,7 +179,15 @@ scan's coordinate is atan2 and hypot to 2e-7; corridor and tunnel pixels show th
 artwork from the moment the dolly's forward law puts the slit's image there, lit by its
 dwell; Stretch lands each card point at its place/ρ; Flow follows the clock in seconds,
 beats and bars; the clock's origin changes nothing; a resize keeps the film; the host's
-GL state comes back.
+GL state comes back, its own bindings included, from InitGL, every draw and DeInitGL; a
+keyed clip's soft edge gives the light of its colour times its alpha; the unit vote settles
+by frame 4 with late repeat draws; no control reallocates a buffer once both exist; repeat
+draws change nothing; the log folder is made through a path with a quote in it.
+
+In Arena 7.29 on macOS (v0.1.1), through its REST API: the plugin loaded, all seven presets
+are listed and each recalls exactly (`arena_presets.py check`), and each was drawn there as a
+still on a test picture (`arena_presets.py shots`). None was checked moving; Phone Time-Warp
+and Clock-Hand Scan look like the source in those stills because the test picture is still.
 
 Assumed, not measured:
 
@@ -168,9 +230,26 @@ Assumed, not measured:
   over 40 000 samples on a 160-wide grid.
 - `--clock`: Scan bit for bit; Corridor within 1e-5 (the artwork's start reaches the GPU
   as a float).
-- `--state`: state queries. Raster-independent.
+- `--state`: state queries. Raster-independent. From v0.1.1 16 checks: the four modes
+  across a resize, then a host with its own bindings through InitGL, six draws and DeInitGL
+  in each mode.
+- `--alpha` (v0.1.1): white at alpha 0.5 against half of opaque white's light, within 0.01
+  (measured 0.0000); in Scan, colour never over alpha by more than 0.001.
+- `--hostclock` (v0.1.1): the vote's wall clock is the harness's, not real time; the unit
+  by frame 8 (it settles by 4), no frame moving the slit more than one frame's travel, no
+  repeat moving it.
+- `--realloc` (v0.1.1): an allocation count, exact; and Mirror-then-Repeat against Repeat
+  from the start within 1e-3: exact on this Mac's GPU, but Apple's software renderer is
+  1.2e-4 off in about one run in four, and the two wraps are 0.69 apart, so 1e-3 still tells
+  them apart.
+- `--diag` (v0.1.1): wall time under 1 ms for the first constructor; once, on the GPU run
+  only (it must be the first log line of its process, and its timing means nothing on the
+  software renderer).
+- Repeated draws (verify.sh, v0.1.1): `--film 90 --size 160x90` with `--repeat 1` and
+  `--repeat 3` compared with `cmp`, in six settings across the four modes.
 
-All of it runs again on Apple's software renderer at 320×180 in `verify.sh`.
+All of it but `--diag`, `--sync`, `--cues` and `--names` runs again on Apple's software
+renderer at 320×180 in `verify.sh`.
 
 ## The negative controls and mutants
 
@@ -180,11 +259,14 @@ in image distance instead of perspective; parallel rows; no dwell; every outline
 the card standing still while the strip sweeps; Flow backwards; milliseconds read as
 seconds; a resize that forgets the film; every cue ramped.
 
-`tools/mutate.sh` changes one character of the shipped GLSL or C++ 27 times (the dolly's
+`tools/mutate.sh` changes one character of the shipped GLSL or C++ 29 times (the dolly's
 laws, the dwell, a wide slit's window, the rows, each outline, the atan polynomial, the
 scan's coverage, share and sRGB, the strip's sweep and the card's size, the pass's start,
-the sync's bar counts, the reference dwell, the beat, the outline's and artwork's aspect)
-and requires the named check to fail; all 27 are caught.
+the sync's bar counts, the reference dwell, the beat, the outline's and artwork's aspect;
+from v0.1.1 a premultiplied clip's colour taken as code times alpha, caught by `--alpha`,
+and the vote's wall step taken at every repeat draw, caught by `--hostclock`) and requires
+the named check to fail; all 29 are caught. The negative controls are still 14: the v0.1.1
+checks are proven able to fail by the two mutants and by failing on v0.1.0's code.
 
 ## The sweep's honest list
 
@@ -217,6 +299,10 @@ must know:
 - **No host tempo**: Scan Sync and Flow Sync run on the plugin's own 120 BPM. Restart is a
   toggle the page releases after one frame; Centre X and Y are plain sliders.
 - **The page's own `differences` list says all of this on the page.** Keep it true.
+- **v0.1.1:** the premultiplied-alpha fix is in the shaders, so `demo/shaders.js` was
+  regenerated with `check_shaders.py --write` and the page has it. The vote fix is in the
+  clock the page doesn't port, and the Arena presets are Resolume's menu, not a control; the
+  page keeps its own.
 
 How it was verified, and how to again (it needs this Mac's GPU and Chrome, so verify.sh does
 not run it):
@@ -237,18 +323,59 @@ not run it):
 
 ## Not done
 
-- **Never loaded into Resolume on macOS.** On Windows the release build passed the fleet's
-  Arena gate in Arena 7.27.1 on win-lab (llvmpipe, no GPU), twice: 9 passed, 0 failed, 1
+- **In Resolume on macOS, only driven through REST**: v0.1.1's presets in Arena 7.29
+  (above). The alpha, GL-state, Wrap and vote fixes are proven by the harness against what
+  Arena does, not watched in Arena. v0.1.1 on Windows: WINDOWS_PENDING. On Windows v0.1.0's
+  release build passed the fleet's Arena gate in Arena 7.27.1 on win-lab (llvmpipe, no GPU),
+  twice: 9 passed, 0 failed, 1
   skipped, all 31 controls as declared, 17 of the plugin's moving a still. The gate calls
   Scan's Direction, Ahead, Repeat and Slit Line inconclusive, because Scan hands a still
   carrier back unchanged and `grab()` distrusts a frame equal to its bare input (Arena's
   thumbnail glitch); read directly over REST they acted as they should. A gate that wants
   them measured needs a moving carrier, not a looser expectation. Nobody has watched Scan
   Sync or Flow Sync follow Arena's transport.
-- No presets (the browser demo's menu is the page's own).
+- No Preset control; the seven presets are Arena-only (the browser demo's menu is the
+  page's own).
 - Not built: Dykstra's pinholes and rainbow stars (slipstream has them); a twisting
   outline (it would need per-pixel trig, which the GLSL avoids); a slit whose shape is
   drawn from the clip.
 - Open questions for Allan: whether Stretch should get its own defaults by some other
   route (a Look option?); a Scan whose slit follows the beat inside a pass, not only at
   its ends; a Corridor whose two walls see different halves of the clip.
+
+## Arena-native presets (v0.1.1)
+
+Seven presets in Resolume's own preset menu, written by the fleet kit
+(`~/Projects/infrastructure/stoatworks-backend/resolume-presets/`): Stargate (the
+defaults), Four-Wall Rush, Time Tunnel, Hex Tunnel Slow, Warp Stretch, Phone Time-Warp and
+Clock-Hand Scan. The README and the guide describe each. Ledger keyed `SX01`.
+
+- **There is no Preset control, so every preset is Arena-only and `presets/arena.json` is
+  written by hand.** Edit it, then run
+  `python3 ~/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py build <worktree>`,
+  which writes `presets/arena/**.xml`. `cmake/ArenaPresets.cmake`
+  (`arena_presets_embed(slitscan_core … SX01)`) compiles that in, so commit both: the build
+  needs nothing but CMake. verify.sh's "Arena presets" step runs the kit's `build . --check`
+  and fails if the XML is stale; it is skipped loudly when the kit is missing
+  (`ARENA_PRESETS_KIT` overrides the path).
+- **Choices are written by option NAME** ("Corridor", "Even Exposure", "Last Pass"), looked
+  up in `presets/arena-schema.json`, never by position. Ranges are slider positions (0..1),
+  as Arena stores them; `Controls.cpp` maps them.
+- **`keep` (no preset touches them):** Centre X and Centre Y (framing), Mix, Scan Sync,
+  Flow Sync and Arena's Opacity. Restart is a button and the About block text and buttons:
+  neither is in the schema, so neither is carried.
+- **Warp Stretch is not the README's warp recipe**: Centre X is kept, and the preset holds
+  Depth 60 and 0 stops. The docs say how to get the warp from it.
+- **Against a running Arena:** `arena_presets.py harvest <worktree>` re-reads the control
+  list into `presets/arena-schema.json` (redo it when a control changes); `check` and
+  `shots` need Arena restarted on the new build, because it reads the preset folder once,
+  at startup. `shots` draws a still test picture, so the two Scan presets look like the
+  source there.
+- **The install:** the constructor calls `installBundled` once per process, only inside
+  Arena or Avenue. It replaces only a preset it wrote and the user hasn't edited, and never
+  deletes one, so a renamed or dropped preset stays on users' disks: keep the names stable.
+  `STOATWORKS_ARENA_PRESETS=off` stops it. `source/ArenaPresets.{h,cpp}` and
+  `cmake/ArenaPresets.cmake` are vendored by the kit's `sync.sh`: fix the master, never
+  here.
+- Names are file names: Arena drops commas from a listed name, and the kit's `build`
+  refuses one.
