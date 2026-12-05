@@ -12,7 +12,7 @@
 > REST API: v0.1.1 loads in Arena 7.29, and its seven presets are listed, recalled exactly and
 > drawn there as stills on a test picture, never watched moving. On Windows v0.1.0 loads and
 > renders in **Resolume Arena** on software rendering, with every control as declared; v0.1.1
-> on Windows: WINDOWS_PENDING. The full rundown is under [Status](#status).
+> on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped). The full rundown is under [Status](#status).
 
 Slit-scan and strip photography, as an FFGL effect for [Resolume](https://resolume.com)
 Arena and Avenue: the phone filter that stretches your face, Trumbull's Stargate corridor
@@ -283,7 +283,7 @@ gap between any two frames.
 
 ### In Resolume Arena, on Windows
 
-v0.1.1 on Windows: WINDOWS_PENDING.
+v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped).
 
 For v0.1.0, the fleet's Arena gate (`arena/` in plugin-bench) ran the release workflow's own
 Windows build in **Resolume Arena 7.27.1** on win-lab, a Windows VM with no GPU (Mesa's

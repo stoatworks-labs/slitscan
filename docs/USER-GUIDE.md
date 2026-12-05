@@ -50,7 +50,7 @@ with Outline Hexagon, 1.65 s in. Bottom right, Stretch with the settings under [
 > picture of a still. Scan's own controls, read straight off Arena, did what this guide says,
 > and a still came through Scan to the pixel bar the slit's line. Nobody has watched it follow
 > Arena's transport, and software rendering says nothing about speed.
-> v0.1.1 on Windows: WINDOWS_PENDING.
+> v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped).
 > Try it on a spare layer before you put it in a show.
 >
 > This codebase was created with AI assistance, directed and reviewed by a human author.

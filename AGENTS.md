@@ -5,7 +5,7 @@ The why. `CLAUDE.md` has the commands; `README.md` the claims and the numbers.
 Public at github.com/stoatworks-labs/slitscan, released at **v0.1.0** on 2026-11-02.
 **v0.1.1** adds Arena-native presets (seven, below) and the fixes under "Resolume's habits,
 found for v0.1.1" in the traps. On macOS Resolume has only driven it through its REST API (the
-presets); v0.1.1 on Windows: WINDOWS_PENDING.
+presets); v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped).
 
 ## The idea
 
@@ -325,7 +325,7 @@ not run it):
 
 - **In Resolume on macOS, only driven through REST**: v0.1.1's presets in Arena 7.29
   (above). The alpha, GL-state, Wrap and vote fixes are proven by the harness against what
-  Arena does, not watched in Arena. v0.1.1 on Windows: WINDOWS_PENDING. On Windows v0.1.0's
+  Arena does, not watched in Arena. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped). On Windows v0.1.0's
   release build passed the fleet's Arena gate in Arena 7.27.1 on win-lab (llvmpipe, no GPU),
   twice: 9 passed, 0 failed, 1
   skipped, all 31 controls as declared, 17 of the plugin's moving a still. The gate calls

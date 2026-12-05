@@ -139,7 +139,7 @@ the scan's segments.
 ## Not done yet
 - **In Resolume on macOS, only driven through REST**: v0.1.1 loaded in Arena 7.29, all
   seven presets listed and recalled exactly (`arena_presets.py check`) and drawn as stills
-  (`shots`), never checked moving. v0.1.1 on Windows: WINDOWS_PENDING. On Windows v0.1.0 has
+  (`shots`), never checked moving. v0.1.1 on Windows: Arena 7.27.1 on win-lab (Mesa llvmpipe) loaded it with every control as declared and listed and recalled all 7 presets exactly; the gate passed 9 checks and failed none (1 skipped). On Windows v0.1.0 has
   been in Arena: plugin-bench's Arena gate
   (`arena/expect/slitscan.json`) on win-lab, Arena 7.27.1 on llvmpipe, 9 passed, 0 failed,
   twice; 17 controls change a still there. Scan's four controls come out inconclusive in
