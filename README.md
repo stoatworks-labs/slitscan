@@ -30,15 +30,15 @@ with the settings under [Stretch](#stretch-knoll).</sub>
 
 ## Download
 
-**[v0.1.0](https://github.com/stoatworks-labs/slitscan/releases/tag/v0.1.0)** — prebuilt for macOS and Windows. Pick your platform:
+**[v0.1.1](https://github.com/stoatworks-labs/slitscan/releases/tag/v0.1.1)** — prebuilt for macOS and Windows. Pick your platform:
 
 <details>
 <summary><b>macOS</b> — Universal (Apple Silicon + Intel)</summary>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| Universal (Apple Silicon + Intel) · .dmg disk image | [`slitscan-0.1.0-macos-universal.dmg`](https://github.com/stoatworks-labs/slitscan/releases/download/v0.1.0/slitscan-0.1.0-macos-universal.dmg) | 223 KB |
-| Universal (Apple Silicon + Intel) · .zip archive | [`slitscan-macos-universal.zip`](https://github.com/stoatworks-labs/slitscan/releases/latest/download/slitscan-macos-universal.zip) | 182 KB |
+| Universal (Apple Silicon + Intel) · .dmg disk image | [`slitscan-0.1.1-macos-universal.dmg`](https://github.com/stoatworks-labs/slitscan/releases/download/v0.1.1/slitscan-0.1.1-macos-universal.dmg) | 272 KB |
+| Universal (Apple Silicon + Intel) · .zip archive | [`slitscan-macos-universal.zip`](https://github.com/stoatworks-labs/slitscan/releases/latest/download/slitscan-macos-universal.zip) | 224 KB |
 
 </details>
 
@@ -47,8 +47,8 @@ with the settings under [Stretch](#stretch-knoll).</sub>
 
 | Build | Download | Size |
 | --- | --- | --- |
-| x64 · .exe installer | [`slitscan-0.1.0-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/slitscan/releases/download/v0.1.0/slitscan-0.1.0-windows-x86_64-setup.exe) | 227 KB |
-| x64 · .zip archive | [`slitscan-windows-x86_64.zip`](https://github.com/stoatworks-labs/slitscan/releases/latest/download/slitscan-windows-x86_64.zip) | 119 KB |
+| x64 · .exe installer | [`slitscan-0.1.1-windows-x86_64-setup.exe`](https://github.com/stoatworks-labs/slitscan/releases/download/v0.1.1/slitscan-0.1.1-windows-x86_64-setup.exe) | 273 KB |
+| x64 · .zip archive | [`slitscan-windows-x86_64.zip`](https://github.com/stoatworks-labs/slitscan/releases/latest/download/slitscan-windows-x86_64.zip) | 146 KB |
 
 </details>
 
