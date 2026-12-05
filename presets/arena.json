@@ -1,0 +1,125 @@
+{
+  "SW Slitscan": {
+    "kind": "effect",
+    "uid": "SX01",
+    "keep": [
+      "Centre X",
+      "Centre Y",
+      "Mix",
+      "Scan Sync",
+      "Flow Sync",
+      "Opacity"
+    ],
+    "presets": [
+      {
+        "name": "Stargate",
+        "params": {
+          "Mode": "Corridor",
+          "Walls": "Two",
+          "Gap": 0.4515,
+          "Slit Height": 0.6,
+          "Slit Width": 0.2582,
+          "Depth": 0.7539,
+          "Dolly": "Constant Speed",
+          "Exposure": 0.5,
+          "Roll": 0.0,
+          "Travel": 0.5903,
+          "Art Angle": 0.0,
+          "Flow": 0.6768,
+          "Wrap": "Mirror"
+        }
+      },
+      {
+        "name": "Four-Wall Rush",
+        "params": {
+          "Mode": "Corridor",
+          "Walls": "Four",
+          "Gap": 0.301,
+          "Slit Height": 0.4,
+          "Slit Width": 0.1826,
+          "Depth": 0.8956,
+          "Dolly": "Even Exposure",
+          "Exposure": 0.5731,
+          "Roll": 0.0,
+          "Travel": 0.7268,
+          "Art Angle": 0.0,
+          "Flow": 0.75,
+          "Wrap": "Mirror"
+        }
+      },
+      {
+        "name": "Time Tunnel",
+        "params": {
+          "Mode": "Tunnel",
+          "Outline": "Circle",
+          "Gap": 0.301,
+          "Slit Width": 0.4082,
+          "Depth": 0.7539,
+          "Dolly": "Even Exposure",
+          "Exposure": 0.625,
+          "Roll": 0.0,
+          "Travel": 0.4537,
+          "Art Angle": 0.25,
+          "Flow": 0.75,
+          "Wrap": "Mirror"
+        }
+      },
+      {
+        "name": "Hex Tunnel Slow",
+        "params": {
+          "Mode": "Tunnel",
+          "Outline": "Hexagon",
+          "Gap": 0.4515,
+          "Slit Width": 0.2582,
+          "Depth": 0.5294,
+          "Dolly": "Constant Speed",
+          "Exposure": 0.5,
+          "Roll": 0.0,
+          "Travel": 0.353,
+          "Art Angle": 0.0,
+          "Flow": 0.6118,
+          "Wrap": "Repeat"
+        }
+      },
+      {
+        "name": "Warp Stretch",
+        "params": {
+          "Mode": "Stretch",
+          "Slit Width": 0.5774,
+          "Depth": 0.7539,
+          "Dolly": "Even Exposure",
+          "Exposure": 0.5,
+          "Roll": 0.0,
+          "Travel": 0.5903,
+          "Art Angle": 0.0,
+          "Flow": 0.5,
+          "Wrap": "Mirror"
+        }
+      },
+      {
+        "name": "Phone Time-Warp",
+        "params": {
+          "Mode": "Scan",
+          "Direction": "Down",
+          "Scan Time": 0.5791,
+          "Ahead": "Live",
+          "Repeat": "Once",
+          "Slit Line": 0.6,
+          "Slit Width": 0.1291
+        }
+      },
+      {
+        "name": "Clock-Hand Scan",
+        "params": {
+          "Mode": "Scan",
+          "Direction": "Clockwise",
+          "Scan Time": 0.4343,
+          "Ahead": "Last Pass",
+          "Repeat": "Loop",
+          "Slit Line": 0.4,
+          "Slit Width": 0.2582
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<Preset name="Four-Wall Rush" uniqueId="SX01" className="SW Slitscan">
+  <versionInfo name="Resolume Arena" majorVersion="7" minorVersion="29" microVersion="0" revision="33052"/>
+  <RenderPass name="SW Slitscan" type="DryWetEffect" uniqueTypeId="SX01" uniqueId="8056565499678" baseType="DryWetEffect">
+    <Params name="Params">
+    </Params>
+    <RenderPass name="SW Slitscan" type="FFGLEffect" uniqueTypeId="SX01" uniqueId="4395208034140" baseType="Effect" dwType="Effect">
+      <Params name="Params">
+        <ParamChoice name="Mode" T="FLOAT" default="1" value="1" storeChoices="0"/>
+        <ParamChoice name="Direction" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Scan Time" T="DOUBLE" default="0.5791317820549011" value="0.5791317820549011">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Ahead" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamChoice name="Repeat" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Slit Line" T="DOUBLE" default="0.6000000238418579" value="0.6000000238418579">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Walls" T="FLOAT" default="0" value="2" storeChoices="0"/>
+        <ParamChoice name="Outline" T="FLOAT" default="0" value="0" storeChoices="0"/>
+        <ParamRange name="Gap" T="DOUBLE" default="0.45154500007629395" value="0.301">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Slit Height" T="DOUBLE" default="0.6000000238418579" value="0.4">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Slit Width" T="DOUBLE" default="0.25819888710975647" value="0.1826">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Depth" T="DOUBLE" default="0.7539322972297668" value="0.8956">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Dolly" T="FLOAT" default="0" value="1" storeChoices="0"/>
+        <ParamRange name="Exposure" T="DOUBLE" default="0.5" value="0.5731">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Roll" T="DOUBLE" default="0" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Travel" T="DOUBLE" default="0.5902718305587769" value="0.7268">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Art Angle" T="DOUBLE" default="0" value="0">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamRange name="Flow" T="DOUBLE" default="0.6767767071723938" value="0.75">
+          <PhaseSourceStatic name="PhaseSourceStatic"/>
+        </ParamRange>
+        <ParamChoice name="Wrap" T="FLOAT" default="0" value="0" storeChoices="0"/>
+      </Params>
+      <FFGLPlugin name="FFGLPlugin" uniqueId="SX01"/>
+    </RenderPass>
+  </RenderPass>
+</Preset>

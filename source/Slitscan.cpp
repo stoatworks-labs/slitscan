@@ -1,5 +1,7 @@
 #include "Slitscan.h"
 
+#include "ArenaPresets.h"
+
 #include "Diag.h"
 #include "GLState.h"
 
@@ -55,6 +57,18 @@ static_assert( PT_COUNT - PT_ABOUT_FIRST == stoatworks::about::kParamCount,
                "the About run no longer matches StoatworksAbout.h" );
 
 //---------------------------------------------------------------------------
+namespace
+{
+// The preset installer logs once, from the first constructor in Resolume, which
+// can come before InitGL has opened the log: open it here (idempotent, and
+// mkdir(2) rather than a shell) rather than lose the line.
+void presetLog( const std::string& message )
+{
+	slitscan::diag::init();
+	slitscan::diag::info( message );
+}
+} // namespace
+
 SlitscanPlugin::SlitscanPlugin()
 {
 	SetMinInputs( 1 );
@@ -98,11 +112,18 @@ SlitscanPlugin::SlitscanPlugin()
 	}
 	for( FFUInt32 i = PT_ABOUT_FIRST; i < PT_COUNT; ++i )
 		SetParamGroup( i, "About" );
+
+	// Resolume's own preset menu: write the bundled presets into its preset
+	// folder before Arena reads it. Once per process; nothing outside Resolume.
+	stoatworks::arena_presets::installBundled( &presetLog );
 }
 
 //---------------------------------------------------------------------------
 FFResult SlitscanPlugin::InitGL( const FFGLViewportStruct* vp )
 {
+	//Compiling through ffglex and building the quad leave the program, the
+	//vertex array and the array buffer at 0: the host's go back.
+	ScopedGLState restore;
 	diag::init();
 	diag::info( std::string( "GL vendor=" ) + glStringOrUnknown( GL_VENDOR ) + " renderer=" + glStringOrUnknown( GL_RENDERER )
 	            + " version=" + glStringOrUnknown( GL_VERSION ) );
@@ -149,7 +170,7 @@ FFResult SlitscanPlugin::InitGL( const FFGLViewportStruct* vp )
 //---------------------------------------------------------------------------
 void SlitscanPlugin::UpdateClock()
 {
-	const double wallNow = wallSeconds();
+	const double wallNow = wallForTest ? *wallForTest : wallSeconds();
 	if( wallStart < 0.0 )
 		wallStart = wallNow;
 
@@ -180,9 +201,15 @@ void SlitscanPlugin::UpdateClock()
 		}
 	}
 
+	//The wall time is taken when the host's time MOVES, not at every call:
+	//Resolume draws each instant two or more times (preview, output,
+	//thumbnails), and a repeat drawn late in the frame would leave the next
+	//frame's wall step a sliver of the host's -- a ratio past both windows,
+	//no vote, and the plugin on the wall clock for good.
+	if( raw < 0.0 || raw != lastRawTime || lastWallTime < 0.0 )
+		lastWallTime = wallNow;
 	if( raw >= 0.0 )
 		lastRawTime = raw;
-	lastWallTime = wallNow;
 
 	now = ( raw >= 0.0 && clockScale != 0.0 ) ? raw * clockScale : wallNow - wallStart;
 
@@ -478,10 +505,9 @@ FFResult SlitscanPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 	if( source.Width == 0 || source.Height == 0 )
 		return FF_FAIL;
 
-	//The host's viewport and blend state, put back however this returns.
+	//The host's GL state, put back however this returns.
 	ScopedGLState restore;
 	const GLint* hostViewport = restore.saved.viewport;
-	glDisable( GL_BLEND );
 
 	//---------------------------------------------------------------------
 	// Time and the beat.
@@ -514,6 +540,7 @@ FFResult SlitscanPlugin::ProcessOpenGL( ProcessOpenGLStruct* pgl )
 //---------------------------------------------------------------------------
 FFResult SlitscanPlugin::DeInitGL()
 {
+	ScopedGLState restore;
 	artShader.FreeGLResources();
 	slitShader.FreeGLResources();
 	filmShader.FreeGLResources();

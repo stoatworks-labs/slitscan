@@ -21,20 +21,31 @@ namespace slitscan
 */
 struct SavedGLState
 {
+	/// The units the passes bind: 0 and 1. Units above are never touched.
+	static constexpr int kUnits = 2;
+
 	GLint viewport[ 4 ];
 	GLboolean blend;
 	GLint blendSrcRGB;
 	GLint blendDstRGB;
 	GLint blendSrcAlpha;
 	GLint blendDstAlpha;
+	GLint blendEqRGB;
+	GLint blendEqAlpha;
 	GLboolean programPointSize;
 	GLfloat clearColour[ 4 ];
 	GLboolean depthTest;
 	GLboolean cullFace;
 	GLboolean scissorTest;
+	GLint program;
 	GLint vertexArray;
 	GLint arrayBuffer;
+	GLint drawFramebuffer;
+	GLint readFramebuffer;
+	GLint packAlignment;
+	GLint unpackAlignment;
 	GLint activeTexture;
+	GLint textures[ kUnits ];
 	GLboolean colourMask[ 4 ];
 
 	void Capture()
@@ -58,10 +69,27 @@ struct SavedGLState
 		glGetIntegerv( GL_BLEND_DST_RGB, &blendDstRGB );
 		glGetIntegerv( GL_BLEND_SRC_ALPHA, &blendSrcAlpha );
 		glGetIntegerv( GL_BLEND_DST_ALPHA, &blendDstAlpha );
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &blendEqRGB );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &blendEqAlpha );
 		programPointSize = glIsEnabled( GL_PROGRAM_POINT_SIZE );
+		//Every ffglex::Scoped* binding resets to 0 on exit rather than
+		//restoring, and the passes bind units 0 and 1, a program, framebuffers
+		//and (in InitGL) a vertex array and array buffer through them. All of
+		//it is the host's, and goes back as found (sxtest --glstate).
+		glGetIntegerv( GL_CURRENT_PROGRAM, &program );
 		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &vertexArray );
 		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &arrayBuffer );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &packAlignment );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &unpackAlignment );
 		glGetIntegerv( GL_ACTIVE_TEXTURE, &activeTexture );
+		for( int unit = 0; unit < kUnits; ++unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &textures[ unit ] );
+		}
+		glActiveTexture( GL_TEXTURE0 );
 		//The count pass turns colour writes off; a host that found them off
 		//would draw nothing after us.
 		glGetBooleanv( GL_COLOR_WRITEMASK, colourMask );
@@ -69,33 +97,47 @@ struct SavedGLState
 
 	void Restore() const
 	{
+		for( int unit = kUnits - 1; unit >= 0; --unit )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + unit ) );
+			glBindTexture( GL_TEXTURE_2D, static_cast< GLuint >( textures[ unit ] ) );
+		}
+		glActiveTexture( static_cast< GLenum >( activeTexture ) );
+		glUseProgram( static_cast< GLuint >( program ) );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, static_cast< GLuint >( drawFramebuffer ) );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, static_cast< GLuint >( readFramebuffer ) );
+		glPixelStorei( GL_PACK_ALIGNMENT, packAlignment );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, unpackAlignment );
 		glViewport( viewport[ 0 ], viewport[ 1 ], viewport[ 2 ], viewport[ 3 ] );
 		glClearColor( clearColour[ 0 ], clearColour[ 1 ], clearColour[ 2 ], clearColour[ 3 ] );
-		if( depthTest )
-			glEnable( GL_DEPTH_TEST );
-		if( cullFace )
-			glEnable( GL_CULL_FACE );
-		if( scissorTest )
-			glEnable( GL_SCISSOR_TEST );
-		glBlendFuncSeparate( blendSrcRGB, blendDstRGB, blendSrcAlpha, blendDstAlpha );
-		if( blend )
-			glEnable( GL_BLEND );
-		else
-			glDisable( GL_BLEND );
-		if( programPointSize )
-			glEnable( GL_PROGRAM_POINT_SIZE );
-		else
-			glDisable( GL_PROGRAM_POINT_SIZE );
+		set( GL_DEPTH_TEST, depthTest );
+		set( GL_CULL_FACE, cullFace );
+		set( GL_SCISSOR_TEST, scissorTest );
+		glBlendFuncSeparate( static_cast< GLenum >( blendSrcRGB ), static_cast< GLenum >( blendDstRGB ),
+		                     static_cast< GLenum >( blendSrcAlpha ), static_cast< GLenum >( blendDstAlpha ) );
+		glBlendEquationSeparate( static_cast< GLenum >( blendEqRGB ), static_cast< GLenum >( blendEqAlpha ) );
+		set( GL_BLEND, blend );
+		set( GL_PROGRAM_POINT_SIZE, programPointSize );
 		//Put back the host's, not 0: a host that keeps a vertex array bound
 		//across plugin calls would otherwise find it gone.
 		glBindVertexArray( static_cast< GLuint >( vertexArray ) );
 		glBindBuffer( GL_ARRAY_BUFFER, static_cast< GLuint >( arrayBuffer ) );
-		glActiveTexture( static_cast< GLenum >( activeTexture ) );
 		glColorMask( colourMask[ 0 ], colourMask[ 1 ], colourMask[ 2 ], colourMask[ 3 ] );
+	}
+
+private:
+	static void set( GLenum cap, GLboolean on )
+	{
+		if( on )
+			glEnable( cap );
+		else
+			glDisable( cap );
 	}
 };
 
 /// Capture on the way in, restore on the way out, whichever way out it is.
+/// ProcessOpenGL, InitGL (shader compiles and the quad's vertex array and
+/// buffer) and DeInitGL all run under one.
 struct ScopedGLState
 {
 	SavedGLState saved;
@@ -106,6 +148,7 @@ struct ScopedGLState
 		glDisable( GL_DEPTH_TEST );
 		glDisable( GL_CULL_FACE );
 		glDisable( GL_SCISSOR_TEST );
+		glDisable( GL_BLEND );
 	}
 	~ScopedGLState()
 	{

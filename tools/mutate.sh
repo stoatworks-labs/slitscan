@@ -50,6 +50,8 @@ MUTANTS=(
 	"source/Slitscan.cpp|const double xs[ 2 ] = { -2.0 * aspect * cx|const double xs[ 2 ] = { -3.0 * aspect * cx|--stretch|C++: the strip's sweep starting off the card, 2 -> 3"
 	"source/Slitscan.cpp|static_cast< float >( std::sin( along ) * aspect )|static_cast< float >( std::sin( along ) / aspect )|--tunnel|C++: the artwork's travel up the clip squashed by the aspect, * -> /"
 	"source/Slitscan.cpp|std::hypot( width - cx, cy )|std::hypot( width + cx, cy )|--turns|C++: a far corner past the frame, - -> +"
+	"source/Shaders.cpp|return toLinear( c.rgb / c.a ) * c.a;|return toLinear( c.rgb * c.a ) * c.a;|--alpha|GLSL: a premultiplied clip's colour taken as code times alpha, / -> *"
+	"source/Slitscan.cpp|raw != lastRawTime|raw == lastRawTime|--hostclock|C++: the vote's wall step taken at every repeat draw, ! -> ="
 )
 
 limit() {

@@ -25,6 +25,18 @@ bool PassBuffer::Ensure( GLsizei requestedWidth, GLsizei requestedHeight, GLint 
 	if( fboID != 0 && width == requestedWidth && height == requestedHeight
 	    && internalColorFormat == format && sampling == requestedSampling && wrap == requestedWrap )
 		return true;
+	if( fboID != 0 && width == requestedWidth && height == requestedHeight
+	    && internalColorFormat == format && sampling == requestedSampling )
+	{
+		//Only the wrap changed (the Wrap control): it is a sampler setting, so
+		//set it. Reallocating threw away nothing the artwork needs -- it is
+		//redrawn every frame -- but at 4K it was some 88 MB, mip chain and
+		//all, allocated and cleared mid-show at the press of an option.
+		wrap = requestedWrap;
+		Scoped2DTextureBinding textureBinding( colorTextureID );
+		applyWrap();
+		return true;
+	}
 
 	Destroy();
 
@@ -40,9 +52,7 @@ bool PassBuffer::Ensure( GLsizei requestedWidth, GLsizei requestedHeight, GLint 
 		//Clamp to edge unless asked. The default is GL_REPEAT, and a tap that
 		//wraps puts the right-hand edge of a picture into the left-hand one.
 		//The artwork asks: it really does carry on past its edge.
-		const GLint mode = wrap == Wrap::Repeat ? GL_REPEAT : wrap == Wrap::Mirror ? GL_MIRRORED_REPEAT : GL_CLAMP_TO_EDGE;
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, mode );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, mode );
+		applyWrap();
 
 		switch( sampling )
 		{
@@ -70,6 +80,13 @@ bool PassBuffer::Ensure( GLsizei requestedWidth, GLsizei requestedHeight, GLint 
 
 	Clear();
 	return true;
+}
+
+void PassBuffer::applyWrap()
+{
+	const GLint mode = wrap == Wrap::Repeat ? GL_REPEAT : wrap == Wrap::Mirror ? GL_MIRRORED_REPEAT : GL_CLAMP_TO_EDGE;
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, mode );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, mode );
 }
 
 void PassBuffer::Clear()
@@ -136,6 +153,7 @@ bool PassBuffer::InitialiseColourOnly( GLsizei requestedWidth, GLsizei requested
 		return false;
 	}
 
+	++allocations;
 	return true;
 }
 

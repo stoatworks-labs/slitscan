@@ -7,6 +7,9 @@
 
 #if defined( _WIN32 )
 	#include <windows.h>
+#else
+	#include <sys/stat.h>
+	#include <sys/types.h>
 #endif
 
 namespace slitscan::diag
@@ -67,8 +70,20 @@ void createDirectories( const std::string& path )
 	}
 	CreateDirectoryA( path.c_str(), nullptr );
 #else
-	std::string command = "mkdir -p '" + path + "'";
-	(void)std::system( command.c_str() );
+	//mkdir(2), one component at a time. This used to be
+	//std::system( "mkdir -p '...'" ): a shell spawned inside the host's
+	//process (milliseconds of InitGL), and a path with a quote in it -- a
+	//quote in $HOME, or in SLITSCAN_LOG_DIR -- made no folder and so no log.
+	//An existing component's EEXIST is the normal case and is ignored.
+	std::string partial;
+	partial.reserve( path.size() );
+	for( size_t i = 0; i < path.size(); ++i )
+	{
+		partial += path[ i ];
+		if( path[ i ] == '/' && i > 0 )
+			(void)::mkdir( partial.c_str(), 0755 );
+	}
+	(void)::mkdir( path.c_str(), 0755 );
 #endif
 }
 

@@ -44,6 +44,27 @@ vec3 toCode( vec3 light )
 	vec3 l = max( light, vec3( 0.0 ) );
 	return mix( l * 12.92, 1.055 * pow( l, vec3( 1.0 / 2.4 ) ) - 0.055, step( vec3( 0.0031308 ), l ) );
 }
+
+//An effect's input and output are premultiplied: the colour is code / alpha,
+//so the light in a pixel is that, linearised, times alpha -- not the code
+//linearised, which darkens every soft edge of a keyed clip, nor that times
+//alpha again. Exact at alpha 1, where it is toLinear and toCode.
+vec3 premultipliedToLinear( vec4 c )
+{
+	if( c.a >= 1.0 )
+		return toLinear( c.rgb );
+	if( c.a <= 0.0 )
+		return vec3( 0.0 );
+	return toLinear( c.rgb / c.a ) * c.a;
+}
+vec3 linearToPremultiplied( vec3 light, float a )
+{
+	if( a >= 1.0 )
+		return toCode( light );
+	if( a <= 0.0 )
+		return vec3( 0.0 );
+	return toCode( light / a ) * a;
+}
 )";
 
 //---------------------------------------------------------------------------
@@ -126,7 +147,9 @@ float coverAt( float slit, float q )
 )";
 
 //---------------------------------------------------------------------------
-// art: the clip as backlit artwork, in linear light, premultiplied.
+// art: the clip as backlit artwork, in linear light, premultiplied. The clip
+// arrives premultiplied (an effect's input): where it is transparent there is
+// no light, and a half-transparent edge gives half the light of its colour.
 //---------------------------------------------------------------------------
 const char* const kArtFragment = R"(
 uniform sampler2D InputTexture;
@@ -138,7 +161,7 @@ out vec4 fragColor;
 void main()
 {
 	vec4 c    = texture( InputTexture, uv * MaxUV );
-	fragColor = vec4( toLinear( c.rgb ) * c.a, c.a );
+	fragColor = vec4( premultipliedToLinear( c ), c.a );
 }
 )";
 
@@ -447,7 +470,14 @@ void main()
 		fragColor = frame;
 		return;
 	}
-	fragColor = vec4( toCode( mix( toLinear( old.rgb ), toLinear( frame.rgb ), share ) ), mix( old.a, frame.a, share ) );
+	//Premultiplied in, premultiplied out: mixing the codes' light as if they
+	//were opaque put more colour than alpha into a keyed clip's partly
+	//exposed pixels, which glow when Resolume composites them.
+	float alpha = mix( old.a, frame.a, share );
+	if( old.a >= 1.0 && frame.a >= 1.0 )
+		fragColor = vec4( toCode( mix( toLinear( old.rgb ), toLinear( frame.rgb ), share ) ), alpha );
+	else
+		fragColor = vec4( linearToPremultiplied( mix( premultipliedToLinear( old ), premultipliedToLinear( frame ), share ), alpha ), alpha );
 }
 )";
 
@@ -486,7 +516,9 @@ void main()
 	if( LineAmount > 0.0 )
 	{
 		float line = clamp( 1.5 - abs( q - Now ) / scanStep( at ), 0.0, 1.0 ) * LineAmount;
-		shown      = vec4( mix( shown.rgb, vec3( 1.0 ), line ), max( shown.a, line ) );
+		//White over the picture, premultiplied: the alpha goes where the
+		//colour does, so the line over a keyed clip is not brighter than opaque.
+		shown = vec4( mix( shown.rgb, vec3( 1.0 ), line ), shown.a >= 1.0 ? 1.0 : mix( shown.a, 1.0, line ) );
 	}
 	fragColor = blend( src, shown, MixAmount );
 	if( ( Hooks & kHookShowQ ) != 0 )

@@ -90,14 +90,25 @@ public:
 		return GetGLID() != 0;
 	}
 
+	/// Buffers allocated by every PassBuffer in the process, for the harness's
+	/// --realloc check. Nothing in the plugin reads it.
+	static int AllocationsForTest()
+	{
+		return allocations;
+	}
+
 private:
 	/// FFGLFBO::Initialise() less the depth renderbuffer: the framebuffer, the
 	/// colour texture and its attachment, and everything released again if
 	/// the framebuffer is not complete.
 	bool InitialiseColourOnly( GLsizei requestedWidth, GLsizei requestedHeight, GLint format );
 
+	/// The wrap, set on the bound colour texture.
+	void applyWrap();
+
 	Sampling sampling = Sampling::Nearest;
 	Wrap wrap         = Wrap::Clamp;
+	static inline int allocations = 0;
 };
 
 } // namespace slitscan

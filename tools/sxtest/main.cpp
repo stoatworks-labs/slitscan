@@ -33,6 +33,7 @@
 */
 
 #include "Controls.h"
+#include "PassBuffer.h"
 #include "Rig.h"
 #include "Shaders.h"
 #include "Slitscan.h"
@@ -56,6 +57,9 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <dirent.h>
+#include <filesystem>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
 
@@ -480,9 +484,14 @@ GLuint makeTexture( int width, int height, const float* pixels, GLint format = G
 // A rig: the real plugin, a float output framebuffer, a synthetic clock and,
 // when asked for, a synthetic beat.
 //---------------------------------------------------------------------------
+/// --repeat N: every frame drawn N times at the same host time, as Resolume
+/// draws an instant for the preview, the output and the thumbnails.
+int g_repeats = 1;
+
 struct Rig
 {
 	SlitscanPlugin plugin;
+	int repeats = g_repeats;
 	int width = 0, height = 0;
 	GLuint sourceTexture = 0, outputTexture = 0, outputFBO = 0;
 	int frame  = 0;
@@ -593,14 +602,17 @@ struct Rig
 			if( bpm > 0.0 )
 				plugin.SetBeatInfo( static_cast< float >( bpm ), static_cast< float >( std::fmod( Seconds( frame ) * bpm / 240.0, 1.0 ) ) );
 			++frame;
-			glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
-			glViewport( 0, 0, width, height );
-			glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-			glClear( GL_COLOR_BUFFER_BIT );
-			if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+			for( int r = 0; r < std::max( repeats, 1 ); ++r )
 			{
-				std::fprintf( stderr, "ProcessOpenGL failed\n" );
-				return false;
+				glBindFramebuffer( GL_FRAMEBUFFER, outputFBO );
+				glViewport( 0, 0, width, height );
+				glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
+				glClear( GL_COLOR_BUFFER_BIT );
+				if( plugin.ProcessOpenGL( &process ) != FF_SUCCESS )
+				{
+					std::fprintf( stderr, "ProcessOpenGL failed\n" );
+					return false;
+				}
 			}
 		}
 		return true;
@@ -2431,6 +2443,195 @@ int runSync( const Perturb& perturb )
 //===========================================================================
 // --state: the GL state the host hands over is the state it gets back.
 //===========================================================================
+//---------------------------------------------------------------------------
+// A host whose state is all its own: a texture on units 0 to 3, unit 2
+// active, a program, a vertex array and an array buffer, separate draw and
+// read framebuffers, pack and unpack alignments, a blend equation. FFGL says a
+// host will not hand that over; the plugin puts it back anyway -- through
+// InitGL (which compiles five shaders and builds the quad through ffglex),
+// every draw, and DeInitGL. ffglex's scoped bindings reset to 0 rather than
+// restoring, which is what this catches.
+//---------------------------------------------------------------------------
+struct DirtyHost
+{
+	static constexpr int kUnits = 4;
+	GLuint textures[ kUnits ] = {};
+	GLuint program = 0, array = 0, buffer = 0, readFBO = 0, readTexture = 0;
+	GLuint drawFBO = 0;
+
+	DirtyHost()
+	{
+		glGenTextures( kUnits, textures );
+		for( GLuint t : textures )
+		{
+			glBindTexture( GL_TEXTURE_2D, t );
+			glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, 4, 4, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr );
+		}
+		glBindTexture( GL_TEXTURE_2D, 0 );
+		const char* vs = "#version 410 core\nvoid main(){ gl_Position = vec4( 0.0 ); }\n";
+		const char* fs = "#version 410 core\nout vec4 c;\nvoid main(){ c = vec4( 1.0 ); }\n";
+		const GLuint v = glCreateShader( GL_VERTEX_SHADER );
+		glShaderSource( v, 1, &vs, nullptr );
+		glCompileShader( v );
+		const GLuint f = glCreateShader( GL_FRAGMENT_SHADER );
+		glShaderSource( f, 1, &fs, nullptr );
+		glCompileShader( f );
+		program = glCreateProgram();
+		glAttachShader( program, v );
+		glAttachShader( program, f );
+		glLinkProgram( program );
+		glDeleteShader( v );
+		glDeleteShader( f );
+		glGenVertexArrays( 1, &array );
+		glGenBuffers( 1, &buffer );
+		readTexture = makeTexture( 8, 8, nullptr );
+		glGenFramebuffers( 1, &readFBO );
+		glBindFramebuffer( GL_FRAMEBUFFER, readFBO );
+		glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, readTexture, 0 );
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	}
+	~DirtyHost()
+	{
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+		glUseProgram( 0 );
+		glBindVertexArray( 0 );
+		glBindBuffer( GL_ARRAY_BUFFER, 0 );
+		for( int u = kUnits - 1; u >= 0; --u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, 0 );
+		}
+		glPixelStorei( GL_PACK_ALIGNMENT, 4 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 4 );
+		glBlendEquation( GL_FUNC_ADD );
+		glDeleteTextures( kUnits, textures );
+		glDeleteProgram( program );
+		glDeleteVertexArrays( 1, &array );
+		glDeleteBuffers( 1, &buffer );
+		glDeleteFramebuffers( 1, &readFBO );
+		glDeleteTextures( 1, &readTexture );
+	}
+
+	/// Put the context in the host's state. `draw` is the framebuffer it
+	/// draws into (the plugin's HostFBO).
+	void Apply( GLuint draw )
+	{
+		drawFBO = draw;
+		while( glGetError() != GL_NO_ERROR )
+		{
+		}
+		for( int u = kUnits - 1; u >= 0; --u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glBindTexture( GL_TEXTURE_2D, textures[ u ] );
+		}
+		glActiveTexture( GL_TEXTURE2 );
+		glUseProgram( program );
+		glBindVertexArray( array );
+		glBindBuffer( GL_ARRAY_BUFFER, buffer );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, drawFBO );
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, readFBO );
+		glPixelStorei( GL_PACK_ALIGNMENT, 8 );
+		glPixelStorei( GL_UNPACK_ALIGNMENT, 2 );
+		glBlendEquationSeparate( GL_FUNC_REVERSE_SUBTRACT, GL_MAX );
+		glClearColor( 0.25f, 0.5f, 0.75f, 1.0f );
+	}
+
+	/// What differs from Apply's state, by name; empty when nothing does.
+	std::string Differences() const
+	{
+		std::string what;
+		auto expect = [ & ]( bool ok, const char* name ) {
+			if( !ok )
+				what += std::string( " " ) + name;
+		};
+		GLint v = 0;
+		expect( glGetError() == GL_NO_ERROR, "gl-error" );
+		glGetIntegerv( GL_ACTIVE_TEXTURE, &v );
+		expect( v == GL_TEXTURE2, "active-unit" );
+		for( int u = 0; u < kUnits; ++u )
+		{
+			glActiveTexture( static_cast< GLenum >( GL_TEXTURE0 + u ) );
+			glGetIntegerv( GL_TEXTURE_BINDING_2D, &v );
+			if( v != static_cast< GLint >( textures[ u ] ) )
+				what += fmt( " texture-unit-%d", u );
+		}
+		glActiveTexture( GL_TEXTURE2 );
+		glGetIntegerv( GL_CURRENT_PROGRAM, &v );
+		expect( v == static_cast< GLint >( program ), "program" );
+		glGetIntegerv( GL_VERTEX_ARRAY_BINDING, &v );
+		expect( v == static_cast< GLint >( array ), "vertex-array" );
+		glGetIntegerv( GL_ARRAY_BUFFER_BINDING, &v );
+		expect( v == static_cast< GLint >( buffer ), "array-buffer" );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &v );
+		expect( v == static_cast< GLint >( drawFBO ), "draw-framebuffer" );
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &v );
+		expect( v == static_cast< GLint >( readFBO ), "read-framebuffer" );
+		glGetIntegerv( GL_PACK_ALIGNMENT, &v );
+		expect( v == 8, "pack-alignment" );
+		glGetIntegerv( GL_UNPACK_ALIGNMENT, &v );
+		expect( v == 2, "unpack-alignment" );
+		GLint rgb = 0, alpha = 0;
+		glGetIntegerv( GL_BLEND_EQUATION_RGB, &rgb );
+		glGetIntegerv( GL_BLEND_EQUATION_ALPHA, &alpha );
+		expect( rgb == GL_FUNC_REVERSE_SUBTRACT && alpha == GL_MAX, "blend-equation" );
+		GLfloat clear[ 4 ] = {};
+		glGetFloatv( GL_COLOR_CLEAR_VALUE, clear );
+		expect( clear[ 0 ] == 0.25f && clear[ 1 ] == 0.5f && clear[ 2 ] == 0.75f && clear[ 3 ] == 1.0f, "clear-colour" );
+		return what;
+	}
+};
+
+int runDirtyHost()
+{
+	std::printf( "\n=== state, a host with its own bindings: textures on units 0-3 (unit 2 active), a program, a vertex array, an array "
+	             "buffer, separate draw and read framebuffers, pack/unpack alignment and a blend equation survive InitGL, every draw "
+	             "and DeInitGL\n" );
+	DirtyHost host;
+	for( Mode mode : { Mode::Scan, Mode::Corridor, Mode::Tunnel, Mode::Stretch } )
+	{
+		const char* names[] = { "Scan", "Corridor", "Tunnel", "Stretch" };
+		Rig rig;
+		host.Apply( 0 );
+		FFGLViewportStruct viewport = {};
+		viewport.width = 320, viewport.height = 180;
+		if( rig.plugin.InitGL( &viewport ) != FF_SUCCESS )
+			return 1;
+		const std::string afterInit = host.Differences();
+		rig.plugin.SetClockScaleForTest( 1.0 );
+		if( !rig.attach( 320, 180, nullptr ) )
+			return 1;
+		rig.Option( PT_MODE, mode );
+		rig.Set( PT_SLIT_WIDTH, ParamFromSlitWidth( 0.05 ) );
+		std::string afterDraw;
+		for( int frame = 0; frame < 6; ++frame )
+		{
+			if( frame == 3 && !rig.Resize( 256, 144 ) )
+				return 1;
+			host.Apply( rig.outputFBO );
+			glViewport( 0, 0, rig.width, rig.height );
+			rig.plugin.SetTime( frame / 60.0 );
+			if( rig.plugin.ProcessOpenGL( &rig.process ) != FF_SUCCESS )
+				return 1;
+			const std::string d = host.Differences();
+			if( !d.empty() && afterDraw.find( d ) == std::string::npos )
+				afterDraw += d;
+		}
+		host.Apply( 0 );
+		rig.plugin.DeInitGL();
+		const std::string afterDeInit = host.Differences();
+		Check( afterInit.empty(), fmt( "%-8s InitGL leaves the host's state as it found it (wrong:%s)", names[ static_cast< int >( mode ) ],
+		                               afterInit.empty() ? " none" : afterInit.c_str() ) );
+		Check( afterDraw.empty(), fmt( "%-8s six draws, a resize on the fourth, leave it (wrong:%s)", names[ static_cast< int >( mode ) ],
+		                               afterDraw.empty() ? " none" : afterDraw.c_str() ) );
+		Check( afterDeInit.empty(), fmt( "%-8s DeInitGL leaves it (wrong:%s)", names[ static_cast< int >( mode ) ],
+		                                 afterDeInit.empty() ? " none" : afterDeInit.c_str() ) );
+		//The Rig's destructor calls DeInitGL again: harmless, and under a clean host.
+		glBindFramebuffer( GL_FRAMEBUFFER, 0 );
+	}
+	return Verdict();
+}
+
 int runState( const Perturb& )
 {
 	std::printf( "\n=== state: the GL state the host hands over is the state it gets back, in every mode\n" );
@@ -2514,6 +2715,309 @@ int runState( const Perturb& )
 		Check( problems == 0, fmt( "%-8s six frames, a resize on the fourth: viewport, vertex array, array buffer, program, active unit, "
 		                           "framebuffer, blend, scissor, clear colour, colour mask, eight texture units (%d wrong:%s)",
 		                           names[ static_cast< int >( mode ) ], problems, what.empty() ? " none" : what.c_str() ) );
+	}
+	return runDirtyHost();
+}
+
+//===========================================================================
+// --diag: the constructor is cheap and touches no disk; the first InitGL
+// makes the log folder -- one with a quote in its path too.
+//===========================================================================
+bool isDirectory( const std::string& path )
+{
+	struct stat st {};
+	return ::stat( path.c_str(), &st ) == 0 && S_ISDIR( st.st_mode );
+}
+
+int runDiag( const Perturb& )
+{
+	std::printf( "\n=== diag: the constructor takes microseconds and touches no disk; InitGL makes the log folder, whatever its path "
+	             "holds\n" );
+	//Arena deinitialises one instance on another thread while it constructs
+	//the next: a slow constructor loses the SDK's prototype mid-instantiate.
+	//The log folder is made by mkdir(2), not a shell: a quote in $HOME broke
+	//"mkdir -p '...'" and left no log at all.
+	char base[] = "/tmp/sxtest-diag-XXXXXX";
+	if( ::mkdtemp( base ) == nullptr )
+		return 1;
+	const std::string folder = std::string( base ) + "/O'Brien's Mac/Logs/slitscan";
+	::setenv( "SLITSCAN_LOG_DIR", folder.c_str(), 1 );
+
+	const auto t0           = std::chrono::steady_clock::now();
+	SlitscanPlugin* plugin  = new SlitscanPlugin();
+	const double us         = std::chrono::duration< double, std::micro >( std::chrono::steady_clock::now() - t0 ).count();
+	const bool madeTooEarly = isDirectory( std::string( base ) + "/O'Brien's Mac" );
+
+	FFGLViewportStruct viewport = {};
+	viewport.width = 64, viewport.height = 36;
+	const auto t1   = std::chrono::steady_clock::now();
+	const bool init = plugin->InitGL( &viewport ) == FF_SUCCESS;
+	const double initMs = std::chrono::duration< double, std::milli >( std::chrono::steady_clock::now() - t1 ).count();
+	plugin->DeInitGL();
+	delete plugin;
+
+	bool logged = false;
+	if( isDirectory( folder ) )
+	{
+		//The log's name carries today's date; any slitscan.*.log will do.
+		if( DIR* dir = ::opendir( folder.c_str() ) )
+		{
+			while( dirent* entry = ::readdir( dir ) )
+			{
+				const std::string name = entry->d_name;
+				if( name.rfind( "slitscan.", 0 ) == 0 && name.size() > 4 && name.substr( name.size() - 4 ) == ".log" )
+				{
+					std::ifstream log( folder + "/" + name );
+					std::stringstream text;
+					text << log.rdbuf();
+					logged = text.str().find( "plugin loaded" ) != std::string::npos;
+				}
+			}
+			::closedir( dir );
+		}
+	}
+	std::error_code ignored;
+	std::filesystem::remove_all( base, ignored );
+	::unsetenv( "SLITSCAN_LOG_DIR" );
+	std::printf( "   first constructor %.0f us; InitGL %.1f ms; log folder after construction: %s\n", us, initMs,
+	             madeTooEarly ? "EXISTS" : "absent" );
+	Check( us < 1000.0, fmt( "the first constructor takes under a millisecond (%.0f us)", us ) );
+	Check( !madeTooEarly, "the constructor makes no folder" );
+	Check( init && logged, fmt( "InitGL makes '%s' and logs the loaded line into it", folder.c_str() ) );
+	return Verdict();
+}
+
+//===========================================================================
+// --hostclock: the unit vote, as Resolume drives it.
+//===========================================================================
+int runHostClock( const Perturb& )
+{
+	std::printf( "\n=== hostclock: with no unit declared, a host that draws each instant three times a frame -- the repeats late in "
+	             "the frame -- is voted milliseconds or seconds, and the slit neither jumps at the switch nor moves on a repeat\n" );
+	const Raster raster = kRasters.back();
+	struct Host
+	{
+		const char* name;
+		double origin, unit, scale;
+	};
+	const Host hosts[] = { { "milliseconds from 499,217,238", 499217238.0, 1000.0, 0.001 }, { "seconds from 0", 0.0, 1.0, 1.0 } };
+	for( const Host& host : hosts )
+		for( double lastRepeat : { 0.0006, 0.0155 } )
+		{
+			Floats card( static_cast< size_t >( raster.w ) * raster.h * 4, 0.5f );
+			Rig rig;
+			rig.clockScale = 0.0;//undeclared: the plugin votes
+			if( !rig.Init( raster.w, raster.h, &card ) )
+				return 1;
+			double wall = 100.0;
+			rig.plugin.SetWallClockForTest( &wall );
+			scanSetup( rig, Direction::Down, 0.02, 120.0 );
+			rig.Option( PT_REPEAT, Repeat::Loop );
+			const double perFrame = 1.0 / 120.0;//of a pass, in phase
+			const double w        = widthOf( rig );
+			int settledAt = -1, moved = 0;
+			double worstStep = 0.0, last = 0.0;
+			for( int f = 0; f < 40; ++f )
+			{
+				rig.plugin.SetTime( host.origin + rig.Seconds( f ) * host.unit );
+				for( int r = 0; r < 3; ++r )
+				{
+					//Three draws of the instant: at the frame's start, then
+					//two more, the last `lastRepeat` seconds in.
+					wall = 100.0 + rig.Seconds( f ) + lastRepeat * r / 2.0;
+					glBindFramebuffer( GL_FRAMEBUFFER, rig.outputFBO );
+					glViewport( 0, 0, rig.width, rig.height );
+					if( rig.plugin.ProcessOpenGL( &rig.process ) != FF_SUCCESS )
+						return 1;
+					const double now = rig.plugin.LastScan().now;
+					if( r > 0 && now != last && settledAt >= 0 )
+						++moved;
+					if( r == 0 && f > 0 )
+						worstStep = std::max( worstStep, ( now - last ) / ( 1.0 + w ) );
+					last = now;
+				}
+				if( settledAt < 0 && rig.plugin.ClockScale() != 0.0 )
+					settledAt = f;
+			}
+			rig.plugin.SetWallClockForTest( nullptr );
+			const std::string what = fmt( "%s, repeats up to %.1f ms into the frame", host.name, lastRepeat * 1000.0 );
+			Check( settledAt >= 0 && settledAt <= 8 && rig.plugin.ClockScale() == host.scale,
+			       fmt( "%s: voted %g s a unit by frame %d (want %g within 8 frames)", what.c_str(), rig.plugin.ClockScale(), settledAt,
+			            host.scale ) );
+			Check( worstStep <= perFrame * 1.0001,
+			       fmt( "%s: no frame moves the slit more than one frame's travel (largest %.5f of a pass, one frame %.5f)", what.c_str(),
+			            worstStep, perFrame ) );
+			Check( moved == 0, fmt( "%s: a repeat draw never moves the slit once the host's clock is in use (%d did)", what.c_str(), moved ) );
+		}
+	return Verdict();
+}
+
+//===========================================================================
+// --realloc: no GPU buffer is reallocated by a control.
+//===========================================================================
+int runRealloc( const Perturb& )
+{
+	std::printf( "\n=== realloc: once the artwork and the film exist, no control -- Wrap, Mode, Slit Width, Direction -- allocates a "
+	             "buffer, and a Wrap changed mid-take draws what a take started with it draws\n" );
+	const Raster raster = kRasters.back();
+	const Floats ramp   = rampCard( raster.w, raster.h );
+	Rig rig;
+	if( !rig.Init( raster.w, raster.h, &ramp ) )
+		return 1;
+	slitSetup( rig, Mode::Corridor );
+	rig.Set( PT_TRAVEL, ParamFromTravel( 2.0 ) );
+	rig.Option( PT_MODE, Mode::Scan );
+	if( !rig.Render( 2 ) )
+		return 1;
+	rig.Option( PT_MODE, Mode::Corridor );
+	if( !rig.Render( 2 ) )
+		return 1;
+	const int before = PassBuffer::AllocationsForTest();
+	for( int f = 0; f < 12; ++f )
+	{
+		rig.Option( PT_WRAP, f % 2 ? Wrap::Repeat : Wrap::Mirror );
+		rig.Option( PT_MODE, static_cast< Mode >( f % 4 ) );
+		rig.Set( PT_SLIT_WIDTH, ParamFromSlitWidth( 0.01 * ( f % 3 ) ) );
+		rig.Option( PT_DIRECTION, static_cast< Direction >( f % 6 ) );
+		if( !rig.Render( 1 ) )
+			return 1;
+	}
+	const int during = PassBuffer::AllocationsForTest() - before;
+	Check( during == 0, fmt( "12 frames, each changing Wrap, Mode, Slit Width and Direction: %d buffers allocated (want 0)", during ) );
+
+	//The wrap set in place is the wrap a new buffer gets.
+	auto take = [ & ]( bool switched, Floats& out, Wrap last = Wrap::Repeat ) {
+		Rig r;
+		if( !r.Init( raster.w, raster.h, &ramp ) )
+			return false;
+		slitSetup( r, Mode::Corridor );
+		r.Set( PT_TRAVEL, ParamFromTravel( 2.0 ) );
+		r.Option( PT_WRAP, switched ? Wrap::Mirror : Wrap::Repeat );
+		if( !r.Render( 3 ) )
+			return false;
+		r.Option( PT_WRAP, last );
+		if( !r.Render( 3 ) )
+			return false;
+		out = r.Output();
+		return true;
+	};
+	Floats fresh, switched, mirrored;
+	if( !take( false, fresh ) || !take( true, switched ) || !take( true, mirrored, Wrap::Mirror ) )
+		return 1;
+	double worst = 0.0, apart = 0.0;
+	for( size_t i = 0; i < fresh.size(); ++i )
+	{
+		worst = std::max( worst, static_cast< double >( std::fabs( fresh[ i ] - switched[ i ] ) ) );
+		apart = std::max( apart, static_cast< double >( std::fabs( fresh[ i ] - mirrored[ i ] ) ) );
+	}
+	Check( apart > 0.05, fmt( "(the two wraps do differ in this take: Mirror throughout is %.3f from Repeat)", apart ) );
+	//Exact on this Mac's GPU. Apple's software renderer has been seen 1.2e-4
+	//apart between two takes of the same frames (once in three runs); a wrong
+	//wrap is 0.69 apart, so 1e-3 still tells them apart.
+	Check( worst <= 1e-3, fmt( "Corridor, Travel 2: Mirror then Repeat draws what Repeat from the start draws (largest difference %.2e, bound 1e-3)", worst ) );
+	return Verdict();
+}
+
+//===========================================================================
+// --alpha: premultiplied in, premultiplied out.
+//===========================================================================
+/// The most a pixel's colour may exceed its alpha by: two half-float roundings.
+constexpr double kPremultipliedSlack = 2.0 / 2048.0;
+
+/// The worst colour-over-alpha in a premultiplied picture, and how many
+/// pixels are over the slack.
+struct Excess
+{
+	double worst = 0.0;
+	int over     = 0;
+};
+Excess excessOf( const Floats& image )
+{
+	Excess e;
+	for( size_t i = 0; i < image.size(); i += 4 )
+	{
+		const double most = std::max( { image[ i ], image[ i + 1 ], image[ i + 2 ] } );
+		const double by   = most - image[ i + 3 ];
+		e.worst           = std::max( e.worst, by );
+		if( by > kPremultipliedSlack )
+			++e.over;
+	}
+	return e;
+}
+
+int runAlpha( const Perturb& )
+{
+	std::printf( "\n=== alpha: an effect's input and output are premultiplied -- a keyed clip's soft edge gives the light of its colour "
+	             "times its alpha, and no pixel comes out with more colour than alpha\n" );
+	const Raster raster = kRasters.back();
+	const size_t count  = static_cast< size_t >( raster.w ) * raster.h * 4;
+
+	//Corridor: white at half alpha is half the light of opaque white.
+	for( Mode mode : { Mode::Corridor, Mode::Tunnel } )
+	{
+		Floats out[ 2 ];
+		for( int keyed = 0; keyed < 2; ++keyed )
+		{
+			Floats card( count, keyed ? 0.5f : 1.0f );
+			Rig rig;
+			if( !rig.Init( raster.w, raster.h, &card ) )
+				return 1;
+			slitSetup( rig, mode );
+			rig.Set( PT_EXPOSURE, ParamFromExposure( 0.25 ) );
+			if( !rig.Render( 3 ) )
+				return 1;
+			out[ keyed ] = rig.Output();
+		}
+		double worst = 0.0;
+		int measured = 0;
+		for( size_t i = 0; i < count; i += 4 )
+		{
+			const double full = linearOf( out[ 0 ][ i ] );
+			if( full < 0.02 || full > 0.95 )
+				continue;
+			++measured;
+			worst = std::max( worst, std::fabs( linearOf( out[ 1 ][ i ] ) / full - 0.5 ) );
+		}
+		Check( measured > 1000 && worst <= 0.01,
+		       fmt( "%s: a clip of white at alpha 0.5 lights the walls with half the light of opaque white, within 0.01 (worst %.4f off "
+		            "0.5 over %d pixels)",
+		            mode == Mode::Corridor ? "Corridor" : "Tunnel", worst, measured ) );
+	}
+
+	//Scan: a keyed clip that alternates transparent and opaque white, under
+	//a wide slit, so most of the film is a mix of the two.
+	{
+		Floats card( count, 0.0f );
+		Rig rig;
+		if( !rig.Init( raster.w, raster.h, &card ) )
+			return 1;
+		scanSetup( rig, Direction::Down, 0.2, 60.0 );
+		rig.beforeFrame = [ & ]( int f ) {
+			std::fill( card.begin(), card.end(), ( f % 2 ) ? 1.0f : 0.0f );
+			rig.Upload( card );
+		};
+		if( !rig.Render( 40 ) )
+			return 1;
+		const Excess e = excessOf( rig.Output() );
+		Check( e.over == 0, fmt( "Scan, Slit Width 0.2 over a clip flashing between transparent and opaque white: colour never exceeds alpha "
+		                         "(worst by %.4f, %d pixels over %.4f)",
+		                         e.worst, e.over, kPremultipliedSlack ) );
+	}
+
+	//Scan: the slit's line over a half-transparent clip.
+	{
+		Floats card( count, 0.5f );
+		Rig rig;
+		if( !rig.Init( raster.w, raster.h, &card ) )
+			return 1;
+		scanSetup( rig, Direction::Down, 0.02, 60.0 );
+		rig.Set( PT_SLIT_LINE, 0.6f );
+		rig.Option( PT_REPEAT, Repeat::Loop );
+		if( !rig.Render( 20 ) )
+			return 1;
+		const Excess e = excessOf( rig.Output() );
+		Check( e.over == 0, fmt( "Scan, Slit Line 0.6 over white at alpha 0.5: colour never exceeds alpha (worst by %.4f, %d pixels over %.4f)",
+		                         e.worst, e.over, kPremultipliedSlack ) );
 	}
 	return Verdict();
 }
@@ -2677,6 +3181,10 @@ const std::vector< CheckEntry >& checks()
 		{ "clock", runClock, false },
 		{ "resize", runResize, false },
 		{ "state", runState, false },
+		{ "alpha", runAlpha, false },
+		{ "diag", runDiag, false },
+		{ "hostclock", runHostClock, false },
+		{ "realloc", runRealloc, false },
 		{ "cues", runCues, true },
 		{ "names", runNames, true },
 	};
@@ -2781,7 +3289,8 @@ int main( int argc, char** argv )
 			             "  --list            every parameter and its default\n"
 			             "  --pipe            raw RGBA frames in on stdin, out on stdout\n"
 			             "  --film N          N frames of the moving card, raw RGBA on stdout\n"
-			             "  --script PATH     cues for --pipe/--film: 'frame Name value'\n\n"
+			             "  --script PATH     cues for --pipe/--film: 'frame Name value'\n"
+			             "  --repeat N        draw every frame N times at the same host time, as Resolume does (default 1)\n\n"
 			             "  checks: see tools/verify.sh;  --negative   --bench\n"
 			             "  --offline         the checks and negative controls that need no GL context (CI)\n" );
 			return 0;
@@ -2810,6 +3319,8 @@ int main( int argc, char** argv )
 			mode       = "film";
 			filmFrames = std::max( 1, std::atoi( argv[ ++i ] ) );
 		}
+		else if( argument == "--repeat" && hasNext )
+			g_repeats = std::max( 1, std::atoi( argv[ ++i ] ) );
 		else if( argument == "--script" && hasNext )
 			scriptPath = argv[ ++i ];
 		else if( argument == "--list" )

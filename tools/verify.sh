@@ -166,8 +166,10 @@ step "Checks (this Mac's GPU, 1280x720 and 320x180)"
 #---------------------------------------------------------------------------
 # Every claim the README makes, in the order the README makes them. sync, cues
 # and names need no GL context and run once.
-CHECKS="still timecode skew turns perspective exposure tunnel stretch flow clock resize state"
-for check in $CHECKS sync cues names; do
+CHECKS="still timecode skew turns perspective exposure tunnel stretch flow clock resize state alpha hostclock realloc"
+# diag runs once, outside the loop below: it must be the first log line of its
+# process, and its timing means nothing on the software renderer.
+for check in $CHECKS diag sync cues names; do
 	if out=$( "$SXTEST" --$check 2>&1 ); then
 		printf '   ok   sxtest --%s: %s checks\n' "$check" "$( printf '%s\n' "$out" | grep -c '^  ok' )"
 	else
@@ -244,6 +246,25 @@ echo "ok   | head -c 1: exit 1 from --pipe and --film, not SIGPIPE's 141"
 rm -f "$raw" "$cues" "$out"
 
 #---------------------------------------------------------------------------
+step "Repeated draws"
+#---------------------------------------------------------------------------
+# Resolume draws each instant two or more times (preview, output,
+# thumbnails) with SetTime repeating the same time. Everything here steps by
+# elapsed time, so a take drawn three times a frame must be the take drawn
+# once, byte for byte, in every mode and with the beat driving it.
+raw1=$( mktemp ); raw3=$( mktemp )
+for sets in "Mode=Scan" "Mode=Scan|Scan Sync=Bar|Slit Line=0.6" "Mode=Corridor" "Mode=Corridor|Flow Sync=Beat" "Mode=Tunnel" "Mode=Stretch"; do
+	args=()
+	IFS='|' read -ra parts <<<"$sets"
+	for part in "${parts[@]}"; do args+=( --set "$part" ); done
+	"$SXTEST" --film 90 --size 160x90 "${args[@]}" --repeat 1 > "$raw1" 2>/dev/null || fail "--film with $sets"
+	"$SXTEST" --film 90 --size 160x90 "${args[@]}" --repeat 3 > "$raw3" 2>/dev/null || fail "--film --repeat 3 with $sets"
+	cmp -s "$raw1" "$raw3" || fail "$sets: 90 frames drawn three times each differ from drawn once"
+	echo "ok   $sets: 90 frames drawn three times each are byte-identical to drawn once"
+done
+rm -f "$raw1" "$raw3"
+
+#---------------------------------------------------------------------------
 step "Negative controls"
 #---------------------------------------------------------------------------
 # Every check above, against a model that is deliberately wrong, required to
@@ -265,6 +286,22 @@ step "Dead controls"
 #---------------------------------------------------------------------------
 # The only thing that catches a uniform whose name does not match the C++.
 python3 tools/sweep.py --build "$BUILD" || fail "a dead control"
+
+#---------------------------------------------------------------------------
+# Arena presets: the XML compiled into the plugin (presets/arena/**.xml) must be
+# what presets/arena.json says, built by the fleet kit in
+# stoatworks-backend/resolume-presets. The kit lives outside this repo, so a
+# machine without the backend checkout skips the check.
+#---------------------------------------------------------------------------
+step "Arena presets"
+KIT="${ARENA_PRESETS_KIT:-$HOME/Projects/infrastructure/stoatworks-backend/resolume-presets/arena_presets.py}"
+if [[ ! -f "$KIT" ]]; then
+	printf '   skipped: no kit at %s -- presets/arena/**.xml is UNCHECKED\n' "$KIT"
+elif python3 "$KIT" build . --check >/dev/null 2>&1; then
+	printf '   ok   presets/arena/**.xml agrees with presets/arena.json\n'
+else
+	fail "presets/arena/**.xml is stale: run $KIT build ."
+fi
 
 #---------------------------------------------------------------------------
 step "Cost"

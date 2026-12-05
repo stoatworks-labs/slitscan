@@ -61,6 +61,18 @@ public:
 	{
 		clockScale = scale;
 	}
+	/// --hostclock: the wall clock the unit vote reads, so a harness can
+	/// play a Resolume that draws each instant several times a frame without
+	/// waiting in real time. nullptr is the real clock.
+	void SetWallClockForTest( const double* seconds )
+	{
+		wallForTest = seconds;
+	}
+	/// Seconds a host unit, once voted on; 0 while still voting.
+	double ClockScale() const
+	{
+		return clockScale;
+	}
 	void SetHooksForTest( int bits )
 	{
 		hooks = bits;
@@ -136,6 +148,7 @@ private:
 	double now          = 0.0;
 	double lastNow      = -1.0;
 	bool settledJump    = false;
+	const double* wallForTest = nullptr;
 
 	//-------------------------------------------------------------------
 	// The beat, as SetBeatInfo last said.

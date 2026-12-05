@@ -1,0 +1,242 @@
+{
+  "SW Slitscan": {
+    "uid": "SX01",
+    "kind": "effect",
+    "harvested_from": "Arena 7.29.0",
+    "params": [
+      {
+        "name": "Opacity",
+        "type": "kept"
+      },
+      {
+        "name": "Mode",
+        "type": "choice",
+        "options": [
+          "Scan",
+          "Corridor",
+          "Tunnel",
+          "Stretch"
+        ],
+        "default": "Corridor",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 1.0
+      },
+      {
+        "name": "Direction",
+        "type": "choice",
+        "options": [
+          "Down",
+          "Up",
+          "Right",
+          "Left",
+          "Clockwise",
+          "Outward"
+        ],
+        "default": "Down",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Scan Time",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5791317820549011
+      },
+      {
+        "name": "Scan Sync",
+        "type": "kept"
+      },
+      {
+        "name": "Ahead",
+        "type": "choice",
+        "options": [
+          "Live",
+          "Last Pass",
+          "Black"
+        ],
+        "default": "Live",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Repeat",
+        "type": "choice",
+        "options": [
+          "Loop",
+          "Once"
+        ],
+        "default": "Loop",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Slit Line",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Walls",
+        "type": "choice",
+        "options": [
+          "Two",
+          "One",
+          "Four"
+        ],
+        "default": "Two",
+        "values": [
+          0.0,
+          1.0,
+          2.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Outline",
+        "type": "choice",
+        "options": [
+          "Circle",
+          "Square",
+          "Diamond",
+          "Hexagon"
+        ],
+        "default": "Circle",
+        "values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Gap",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.45154500007629395
+      },
+      {
+        "name": "Slit Height",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6000000238418579
+      },
+      {
+        "name": "Slit Width",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.25819888710975647
+      },
+      {
+        "name": "Depth",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.7539322972297668
+      },
+      {
+        "name": "Dolly",
+        "type": "choice",
+        "options": [
+          "Constant Speed",
+          "Even Exposure"
+        ],
+        "default": "Constant Speed",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Exposure",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5
+      },
+      {
+        "name": "Roll",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Centre X",
+        "type": "kept"
+      },
+      {
+        "name": "Centre Y",
+        "type": "kept"
+      },
+      {
+        "name": "Travel",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.5902718305587769
+      },
+      {
+        "name": "Art Angle",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.0
+      },
+      {
+        "name": "Flow",
+        "type": "range",
+        "min": 0.0,
+        "max": 1.0,
+        "default": 0.6767767071723938
+      },
+      {
+        "name": "Flow Sync",
+        "type": "kept"
+      },
+      {
+        "name": "Wrap",
+        "type": "choice",
+        "options": [
+          "Mirror",
+          "Repeat"
+        ],
+        "default": "Mirror",
+        "values": [
+          0.0,
+          1.0
+        ],
+        "default_value": 0.0
+      },
+      {
+        "name": "Mix",
+        "type": "kept"
+      }
+    ]
+  }
+}
